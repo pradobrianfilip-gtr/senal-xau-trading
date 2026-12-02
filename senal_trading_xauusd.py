@@ -2792,6 +2792,9 @@ def _caja_aviso_caja(estado, ahora, icono, cabecera, nombre_caja, rango, h1, h2,
                  color=0x95A5A6)
 
 
+CAJA_MOSTRAR_CUENTA = False  # linea "💰 Cuenta" del aviso: apagada al cerrar la prueba 2.0 (2026-12-02)
+
+
 def _caja_aviso_entrada(estado, ahora, icono, cabecera, op, nombre_caja, rango, texto_limite=""):
     """Aviso de entrada: confirmacion, doble, BUY/SELL, TP y stop en puntos."""
     d, v = op["dir"], op["vela"]
@@ -2827,9 +2830,10 @@ def _caja_aviso_entrada(estado, ahora, icono, cabecera, op, nombre_caja, rango, 
                  f"**Entra en: {lado}** a mercado ({_caja_hora_grafico(_caja_fin(v))} de tu gráfico)\n"
                  f"🎯 TP: **{'+' if d > 0 else '-'}{CAJA_TP_PUNTOS} pts** desde tu entrada "
                  f"(≈ {_caja_eur(CAJA_TP_PUNTOS)} con **{_lote_txt(_caja_lote()[0])} lotes**)\n"
-                 f"💰 Cuenta ≈ {_caja_lote()[1]:.0f} €"
-                 + (f" · lote {_lote_txt(CAJA_LOTE_INICIAL)} hasta llegar a {CAJA_CUENTA_CAMBIO:.0f} €, luego "
-                    f"{_lote_txt(CAJA_LOTE)}\n" if _caja_lote()[0] < CAJA_LOTE else "\n")
+                 + ((f"💰 Cuenta ≈ {_caja_lote()[1]:.0f} €"
+                     + (f" · lote {_lote_txt(CAJA_LOTE_INICIAL)} hasta llegar a {CAJA_CUENTA_CAMBIO:.0f} €, luego "
+                        f"{_lote_txt(CAJA_LOTE)}\n" if _caja_lote()[0] < CAJA_LOTE else "\n"))
+                    if CAJA_MOSTRAR_CUENTA else "")
                  + (f"🛑 Stop: **{'-' if d > 0 else '+'}{sl_pts:.0f} pts** (0,2 %) (≈ {_caja_eur(-sl_pts)})"
                     if CAJA_CON_STOP else f"Sin stop: si no llega al TP, se cierra {texto_limite}."),
                  color=0x2ECC71 if d > 0 else 0xE74C3C)

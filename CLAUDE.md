@@ -42,6 +42,11 @@ de consulta del estado.
 
 Formato: `AAAA-MM-DD — decisión — motivo`.
 
+- 2026-12-02 — **El aviso de entrada de las cajas ya no muestra la línea "💰 Cuenta ≈ … · lote …"**
+  (`CAJA_MOSTRAR_CUENTA = False`): era de la prueba 2.0, ya cerrada. El TP en € sigue con el lote de `_caja_lote`. Cuando
+  el usuario diga que empieza la **prueba nueva de la caja**, se arranca entonces (cuenta, lote y registro nuevos) y
+  se vuelve a encender — decisión del usuario ("quítala del aviso; cuando yo te diga que comenzamos con la prueba nueva
+  de caja, la comenzamos").
 - 2026-11-25 — **Caja 🌙: "2.º factor" de la 8.ª vela, aviso aparte (la regla de la vela decisiva NO cambia)**
   (`_caja_decidir_ocho`, estado `_caja_noche8`): la vela de la **01:45** marca el sentido (su color, o su lado si ya es
   decisiva); si no convence, el bot avisa "🧭 la 8.ª vela marca BUY/SELL" y espera un **cierre de confirmación**: la
@@ -473,7 +478,9 @@ Decisiones técnicas (tomadas por Claude; el usuario puede cambiarlas):
 
     Acumulado 🌙 hasta el 13/11: **+874,11 €** (14 de 15 noches ganadoras).
 
-- **Prueba 2.0 de la caja** (**inicio oficial el 2026-11-22**, cuenta nueva de **200 € en IC Markets**, con los
+- **CERRADA (2026-12-02): Prueba 2.0 de la caja** — la cuenta de 200 € se quemó tras el 24/11; el usuario pidió no
+  registrar más operaciones ("No registres nada déjalo ahí") y quitarla de los proyectos en curso. Se deja el registro como
+  historial. (**Inicio oficial el 2026-11-22**, cuenta nueva de **200 € en IC Markets**, con los
   avisos del bot; antes, reiniciada el 18/11 en la cuenta demo anterior). Lo operado en la cuenta anterior (p. ej. la
   compra de 0,2 de la noche del 20/11) **no cuenta** — decisión del usuario. Las 2 ventas del 17/11 (+43,50 €, con las reglas anteriores) se quitaron del registro
   a petición del usuario ("quítala, que comenzamos desde cero").
@@ -578,6 +585,8 @@ permiso **Fijar mensajes** (respaldo).
 
 ## Historial de cambios
 
+- 2026-12-02 — Aviso de entrada de las cajas sin la línea de la cuenta (`CAJA_MOSTRAR_CUENTA = False`).
+- 2026-12-02 — Prueba 2.0 cerrada (cuenta quemada; sin más registros). Oro, ATLAS y niveles del día siguen en pausa.
 - 2026-11-25 — Caja 🌙: 2.º factor de la 8.ª vela (aviso aparte; la regla no cambia).
 - 2026-09-26 — PR #1: auditoría (velas cerradas, rupturas por cruce, claves por timestamp,
   `_sin_secretos`, escritura atómica, caché de velas con lock, horario de mercado USA,

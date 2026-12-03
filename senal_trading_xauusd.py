@@ -2801,9 +2801,15 @@ def _caja_aviso_entrada(estado, ahora, icono, cabecera, op, nombre_caja, rango, 
     lado = "BUY" if d > 0 else "SELL"
     sl_pts = v["c"] * CAJA_SL_PCT / 100
     _caja_avisar(estado, "entrada", _caja_fin(v), ahora,
-                 f"{icono}{'🟢' if d > 0 else '🔴'} USTEC -- {lado}" + (" (2.º factor: 8.ª vela)" if op.get("ocho") else ""),
+                 f"{icono}{'🟢' if d > 0 else '🔴'} USTEC -- {lado}" + ((" (2.º factor: ruptura de estructura)" if op.get("bos") is not None else " (2.º factor: 8.ª vela)")
+                                                             if op.get("ocho") else ""),
                  f"**{cabecera}** · caja de las {nombre_caja}: {rango:.0f} pts\n"
-                 + (f"🧭 **8.ª vela:** la de la **01:45** marcó **{lado}**"
+                 + (f"🧭 **Ruptura de estructura:** la vela de las **{_caja_hora_grafico(v['t'])}** cerró "
+                    f"{'por encima del último máximo' if d > 0 else 'por debajo del último mínimo'} "
+                    f"({op['bos']:.2f}) ({v['h'] - v['l']:.0f} pts)\n"
+                    f"⚠️ Es el **2.º factor**, no la regla de la vela decisiva ({op['regla']}). **Decides tú.**\n"
+                    if op.get("bos") is not None else
+                    f"🧭 **8.ª vela:** la de la **01:45** marcó **{lado}**"
                     + ("" if v["t"] == op["v8"]["t"] else
                        f"; la de las **{_caja_hora_grafico(v['t'])}** cerró "
                        f"{'verde por encima' if d > 0 else 'roja por debajo'} de la caja")
@@ -2979,7 +2985,8 @@ def _caja_aviso_noche_caja(estado, ahora, cabecera, rango):
                  f"**{CAJA_DECISIVA_MULT * rango:.0f} pts** o más. Entrada al cierre de esa vela; "
                  f"si no sale ninguna hasta las 05:00, esta noche no se opera.\n"
                  f"🧭 **2.º factor (aparte):** la vela de la 01:45 marca el sentido por su color; si no convence, "
-                 f"te aviso cuando una vela de ese color cierre fuera de la caja por ese lado. Decides tú.",
+                 f"te aviso cuando una vela de ese color cierre fuera de la caja por ese lado, o con una ruptura de estructura "
+                 f"(cierre por encima del último máximo o por debajo del último mínimo). Decides tú.",
                  color=0x95A5A6)
 
 
@@ -3008,12 +3015,35 @@ def _caja_decidir_noche(estado, ahora, cabecera, caja, velas, t_vela):
     return None
 
 
+CAJA_SWING_VECINAS = 1  # ruptura de estructura: maximo/minimo mas alto/bajo que sus vecinas (2026-12-03)
+
+
+def _caja_ultimos_swings(velas, n=CAJA_SWING_VECINAS):
+    """Para cada vela i, (ultimo maximo, ultimo minimo) confirmados ANTES de ella: una vela cuyo
+    maximo (minimo) supera a sus n vecinas de cada lado, confirmada al cerrar la n.a siguiente."""
+    res, h, l = [], None, None
+    for i in range(len(velas)):
+        res.append((h, l))
+        k = i - n
+        if k >= n:
+            vec = [velas[k + j] for j in range(-n, n + 1) if j]
+            if all(velas[k]["h"] > x["h"] for x in vec):
+                h = velas[k]["h"]
+            if all(velas[k]["l"] < x["l"] for x in vec):
+                l = velas[k]["l"]
+    return res
+
+
 def _caja_decidir_ocho(estado, ahora, cabecera, caja, velas, t_vela):
     """🌙 2.o factor (2026-11-25, el usuario: "la octava determina mucho, es la que nos dirige; si
     no te convence, deja que fluya y espera un cierre de confirmacion en el mismo sentido"): el
     sentido lo marca la vela de la 01:45 (su color, o su lado si es decisiva) y la entrada es la
     primera vela de ese color que cierra fuera de la caja por ese lado, sin minimo de tamano,
-    hasta las 05:00. Solo es un aviso aparte: la regla de la vela decisiva no cambia."""
+    hasta las 05:00. Solo es un aviso aparte: la regla de la vela decisiva no cambia.
+    2026-12-03 ("o una ruptura de estructura": romper el ultimo maximo o minimo): tambien entra la
+    primera vela que CIERRA por encima del ultimo maximo o por debajo del ultimo minimo de la noche
+    (desde la vela de la caja; _caja_ultimos_swings), en el sentido de la ruptura, sea cual sea el
+    de la 8.a vela. Lo que llegue antes; si coinciden en la misma vela, manda el cierre fuera de la caja."""
     if estado["op"] is not None:
         return estado["op"]
     fin = t_vela + CAJA_NOCHE_VENTANA
@@ -3022,24 +3052,30 @@ def _caja_decidir_ocho(estado, ahora, cabecera, caja, velas, t_vela):
         return None
     v8 = ventana[0]
     d8 = _caja_decisiva(v8, caja) or _caja_color(v8)
-    if not d8:
-        _caja_avisar(estado, "fin", _caja_fin(v8), ahora, "🌙🧭 USTEC -- 2.º factor: la 8.ª vela no marca sentido",
-                     f"**{cabecera}** · la vela de la 01:45 cerró igual que abrió.", color=0x95A5A6)
-        return None
+    noche = [v for v in velas if estado["caja_t"] <= v["t"] < fin]
+    swings = dict(zip((v["t"] for v in noche), _caja_ultimos_swings(noche)))
     for v in ventana:
-        if _caja_color(v) == d8 and (v["c"] > caja["h"] if d8 > 0 else v["c"] < caja["l"]):
+        if d8 and _caja_color(v) == d8 and (v["c"] > caja["h"] if d8 > 0 else v["c"] < caja["l"]):
             estado["op"] = {"dir": d8, "vela": v, "v8": v8, "ocho": True}
             return estado["op"]
-    lado = "BUY" if d8 > 0 else "SELL"
+        sh, sl = swings.get(v["t"], (None, None))
+        if sh is not None and v["c"] > sh or sl is not None and v["c"] < sl:
+            d = 1 if sh is not None and v["c"] > sh else -1
+            estado["op"] = {"dir": d, "vela": v, "v8": v8, "ocho": True, "bos": sh if d > 0 else sl}
+            return estado["op"]
+    lado = "BUY" if d8 > 0 else "SELL" if d8 < 0 else "sin sentido"
     _caja_avisar(estado, "espera", _caja_fin(v8), ahora, f"🌙🧭 USTEC -- 2.º factor: la 8.ª vela marca {lado}",
-                 f"**{cabecera}** · la vela de la 01:45 cerró **{'verde' if d8 > 0 else 'roja'}** "
+                 f"**{cabecera}** · la vela de la 01:45 cerró "
+                 f"**{'verde' if d8 > 0 else 'roja' if d8 < 0 else 'igual que abrió'}** "
                  f"({'por encima' if v8['c'] > caja['h'] else 'por debajo' if v8['c'] < caja['l'] else 'dentro'} de la caja).\n"
-                 f"⏳ Espero un cierre de confirmación: una vela {'verde por encima' if d8 > 0 else 'roja por debajo'} "
-                 f"de la caja (hasta las 05:00). Es el 2.º factor, aparte de la regla.", color=0x95A5A6)
+                 + (f"⏳ Espero un cierre de confirmación (una vela {'verde por encima' if d8 > 0 else 'roja por debajo'} "
+                    f"de la caja) " if d8 else "⏳ Espero ")
+                 + "o una **ruptura de estructura** (cierre por encima del último máximo o por debajo del último "
+                   "mínimo), hasta las 05:00. Es el 2.º factor, aparte de la regla.", color=0x95A5A6)
     if _caja_fin(ventana[-1]) >= fin:
         _caja_avisar(estado, "fin", fin, ahora, "🌙🧭 USTEC -- 2.º factor: sin confirmación",
-                     f"**{cabecera}** · ninguna vela cerró fuera de la caja en el sentido de la 8.ª vela "
-                     f"({lado}) hasta las 05:00.", color=0x95A5A6)
+                     f"**{cabecera}** · hasta las 05:00 no hubo cierre de confirmación ni ruptura de estructura.",
+                     color=0x95A5A6)
     return None
 
 

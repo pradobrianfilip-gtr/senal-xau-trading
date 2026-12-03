@@ -42,6 +42,16 @@ de consulta del estado.
 
 Formato: `AAAA-MM-DD — decisión — motivo`.
 
+- 2026-12-03 — **Caja 🌙, 2.º factor: también la "ruptura de estructura"** (`_caja_ultimos_swings`,
+  `CAJA_SWING_VECINAS = 1`): además del cierre de confirmación fuera de la caja en el sentido de la 8.ª vela, el aviso
+  aparte sale con la primera vela (01:45–05:00) que **cierra por encima del último máximo o por debajo del último
+  mínimo** de la noche (desde la vela de la caja; máximo/mínimo = vela más alta/baja que la anterior y la siguiente,
+  confirmado al cerrar la siguiente), **en el sentido de la ruptura, sea cual sea el de la 8.ª vela**; lo que llegue
+  antes (en la misma vela manda el cierre fuera de la caja). Aviso "… (2.º factor: ruptura de estructura)". El
+  usuario: "ruptura de estructura es romper el último máximo o mínimo"; eligió la versión C (cualquier sentido) con 1
+  vecina. 60 noches del NQ (sin stop, TP 70): factor sin ruptura 26 ops, 22 TP, +614 pts; con ruptura 46, 38 TP,
+  +1.302 pts (28 por ruptura). Con 2 o 3 vecinas sale peor (+505 / +551): resultado poco estable, a revisar con los
+  datos de USTEC (cTrader). La regla de la vela decisiva no cambia — decisión del usuario.
 - 2026-12-02 — **El aviso de entrada de las cajas ya no muestra la línea "💰 Cuenta ≈ … · lote …"**
   (`CAJA_MOSTRAR_CUENTA = False`): era de la prueba 2.0, ya cerrada. El TP en € sigue con el lote de `_caja_lote`. Cuando
   el usuario diga que empieza la **prueba nueva de la caja**, se arranca entonces (cuenta, lote y registro nuevos) y
@@ -585,6 +595,7 @@ permiso **Fijar mensajes** (respaldo).
 
 ## Historial de cambios
 
+- 2026-12-03 — Caja 🌙: el 2.º factor también avisa con la ruptura de estructura (último máximo/mínimo).
 - 2026-12-02 — Aviso de entrada de las cajas sin la línea de la cuenta (`CAJA_MOSTRAR_CUENTA = False`).
 - 2026-12-02 — Prueba 2.0 cerrada (cuenta quemada; sin más registros). Oro, ATLAS y niveles del día siguen en pausa.
 - 2026-11-25 — Caja 🌙: 2.º factor de la 8.ª vela (aviso aparte; la regla no cambia).

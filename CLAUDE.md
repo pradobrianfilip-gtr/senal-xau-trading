@@ -42,6 +42,10 @@ de consulta del estado.
 
 Formato: `AAAA-MM-DD — decisión — motivo`.
 
+- 2026-12-03 — **`!USTEC` ya no muestra la prueba 2.0** (`USTEC_MOSTRAR_PRUEBA_2 = False`): solo el total de la
+  prueba 1 (cerrada). Las filas `prueba = 2.0` siguen en `operaciones_ustec.csv` como historial. Cuando empiece la
+  **prueba 2 de verdad**, el usuario lo dirá y se mostrará la nueva — decisión del usuario ("quita esta estadística;
+  cuando comencemos la verdadera prueba número dos te digo").
 - 2026-12-03 — **Velas de las cajas en tiempo real desde cTrader (USTEC de la cuenta del usuario)**
   (`_velas_caja` → `_velas_ctrader`, cTrader Open API por WebSocket JSON, `websocket-client`): si están
   `CTRADER_CLIENT_ID`, `CTRADER_CLIENT_SECRET` y `CTRADER_ACCESS_TOKEN` (Northflank, secretos), las cajas 📦/🌙 y
@@ -611,6 +615,7 @@ permiso **Fijar mensajes** (respaldo).
 
 ## Historial de cambios
 
+- 2026-12-03 — `!USTEC` sin la prueba 2.0 (solo el total de la prueba 1).
 - 2026-12-03 — Cajas con velas de USTEC en tiempo real desde cTrader (Yahoo de respaldo) y `!ctrader_test`.
 - 2026-12-03 — Caja 🌙: el 2.º factor también avisa con la ruptura de estructura (último máximo/mínimo).
 - 2026-12-02 — Aviso de entrada de las cajas sin la línea de la cuenta (`CAJA_MOSTRAR_CUENTA = False`).

@@ -2322,6 +2322,9 @@ def _lineas_ustec(filas, detalle=True):
     return [l for l in lineas if l is not None]
 
 
+USTEC_MOSTRAR_PRUEBA_2 = False  # 2026-12-03: la 2.0 (cerrada) no sale en !USTEC hasta la prueba nueva
+
+
 def generar_reporte_ustec():
     """Embed del comando !USTEC. Desde el 2026-11-17 hay dos pruebas (columna
     'prueba': vacia = prueba 1, '2.0' = prueba 2.0 con los avisos del bot y 0,5
@@ -2332,7 +2335,7 @@ def generar_reporte_ustec():
         return discord.Embed(title="📈 USTEC -- sin registro",
                              description=f"No se pudo leer el registro de operaciones: {_sin_secretos(e)}",
                              color=0xE24B4A)
-    p2 = [f for f in filas if (f.get("prueba") or "").strip() == "2.0"]
+    p2 = [f for f in filas if (f.get("prueba") or "").strip() == "2.0"] if USTEC_MOSTRAR_PRUEBA_2 else []
     p1 = [f for f in filas if (f.get("prueba") or "").strip() != "2.0"]
     if not p1 and not p2:
         return discord.Embed(title="📈 USTEC -- sin operaciones",
@@ -2341,10 +2344,7 @@ def generar_reporte_ustec():
     if p2:
         lineas += ["🆕 **PRUEBA 2.0** (avisos del bot, desde el 17/11)"] + _lineas_ustec(p2)
     if p1:
-        if p2:
-            lineas += ["", "📁 **PRUEBA 1** (12/10 → 13/11, cerrada)"] + _lineas_ustec(p1, detalle=False)
-        else:
-            lineas += _lineas_ustec(p1)
+        lineas += ([""] if p2 else []) + ["📁 **PRUEBA 1** (12/10 → 13/11, cerrada)"] + _lineas_ustec(p1, detalle=False)
     embed = discord.Embed(title="📈 USTEC -- tus operaciones del Nasdaq", description="\n".join(lineas)[:4096],
                           color=COLOR_USTEC)
     embed.set_footer(text=f"Registro: {fuente} · Hora Madrid: {hora_madrid()}")

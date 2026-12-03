@@ -2424,8 +2424,11 @@ _ctrader = {"cuenta": None, "live": None, "simbolo": None, "nombre": None, "fall
 _ctrader_lock = threading.Lock()
 
 
+CTRADER_ACTIVO = False  # 2026-12-03: apagado (la app no autentica); las cajas usan Yahoo y no hay aviso
+
+
 def ctrader_activo():
-    return bool(CTRADER_CLIENT_ID and CTRADER_CLIENT_SECRET and CTRADER_ACCESS_TOKEN)
+    return CTRADER_ACTIVO and bool(CTRADER_CLIENT_ID and CTRADER_CLIENT_SECRET and CTRADER_ACCESS_TOKEN)
 
 
 class _CTraderError(Exception):
@@ -2553,6 +2556,8 @@ def _velas_caja(rango="60d", minutos=15):
 
 def generar_texto_ctrader():
     """Texto de !ctrader_test: conexion, cuenta, simbolo y ultimas velas M15 (cTrader frente a Yahoo)."""
+    if not CTRADER_ACTIVO:
+        return "⏸️ cTrader está apagado: las cajas usan el NQ de Yahoo."
     if not ctrader_activo():
         return ("❌ Faltan variables en Northflank: `CTRADER_CLIENT_ID`, `CTRADER_CLIENT_SECRET` y "
                 "`CTRADER_ACCESS_TOKEN`. Las cajas siguen con Yahoo.")

@@ -42,6 +42,10 @@ de consulta del estado.
 
 Formato: `AAAA-MM-DD — decisión — motivo`.
 
+- 2026-12-03 — **cTrader apagado: las cajas vuelven a Yahoo** (`CTRADER_ACTIVO = False`): la app de cTrader no
+  autenticaba ("CH_CLIENT_AUTH_FAILURE: wrong random id", el usuario escribió al soporte). Sin aviso "⚠️ cTrader no
+  responde"; `!ctrader_test` dice que está apagado. El código se queda para encenderlo cuando cTrader funcione. Las
+  reglas de las cajas no cambian — decisión del usuario ("quita el mensaje y volvemos a como estábamos, con Yahoo").
 - 2026-12-03 — **`!USTEC` ya no muestra la prueba 2.0** (`USTEC_MOSTRAR_PRUEBA_2 = False`): solo el total de la
   prueba 1 (cerrada). Las filas `prueba = 2.0` siguen en `operaciones_ustec.csv` como historial. Cuando empiece la
   **prueba 2 de verdad**, el usuario lo dirá y se mostrará la nueva — decisión del usuario ("quita esta estadística;
@@ -615,6 +619,7 @@ permiso **Fijar mensajes** (respaldo).
 
 ## Historial de cambios
 
+- 2026-12-03 — cTrader apagado (`CTRADER_ACTIVO = False`): las cajas vuelven al NQ de Yahoo, sin aviso.
 - 2026-12-03 — `!USTEC` sin la prueba 2.0 (solo el total de la prueba 1).
 - 2026-12-03 — Cajas con velas de USTEC en tiempo real desde cTrader (Yahoo de respaldo) y `!ctrader_test`.
 - 2026-12-03 — Caja 🌙: el 2.º factor también avisa con la ruptura de estructura (último máximo/mínimo).

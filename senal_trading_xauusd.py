@@ -137,6 +137,7 @@ import os
 import re
 import asyncio
 import threading
+import time
 import csv
 import json
 import hmac
@@ -2390,6 +2391,183 @@ CAJA_CON_STOP = False  # decision del usuario (2026-11-17): sin stop; sale en el
 CAJA_STOPS = ("sin stop", "0,2 %", "caja")  # el primero es el de la regla; los otros, para comparar
 
 
+# ---------------------------------------------------------------------------
+# DATOS EN TIEMPO REAL DE USTEC: cTrader Open API (2026-12-03)
+#   Yahoo (NQ=F) va ~10 min tarde y a veces da velas a medio cerrar; con las credenciales de
+#   cTrader (variables CTRADER_*) las cajas usan las velas de USTEC de la cuenta del usuario,
+#   en tiempo real. Si cTrader falla o no hay credenciales, se sigue con Yahoo.
+#   Protocolo: JSON por WebSocket (wss://demo|live.ctraderapi.com:5036), mensajes
+#   {"clientMsgId", "payloadType", "payload"}; una conexion por consulta.
+# ---------------------------------------------------------------------------
+
+CTRADER_CLIENT_ID = os.getenv("CTRADER_CLIENT_ID", "").strip()
+CTRADER_CLIENT_SECRET = os.getenv("CTRADER_CLIENT_SECRET", "").strip()
+CTRADER_ACCESS_TOKEN = os.getenv("CTRADER_ACCESS_TOKEN", "").strip()
+CTRADER_SIMBOLO = os.getenv("CTRADER_SIMBOLO", "USTEC").strip() or "USTEC"
+CTRADER_CUENTA = os.getenv("CTRADER_CUENTA", "").strip()  # numero de cuenta (login) si hay varias
+CTRADER_HOSTS = {False: "wss://demo.ctraderapi.com:5036", True: "wss://live.ctraderapi.com:5036"}
+CT_APP_AUTH, CT_APP_AUTH_RES = 2100, 2101
+CT_ACCOUNT_AUTH, CT_ACCOUNT_AUTH_RES = 2102, 2103
+CT_SYMBOLS, CT_SYMBOLS_RES = 2114, 2115
+CT_TRENDBARS, CT_TRENDBARS_RES = 2137, 2138
+CT_ERROR_RES, CT_OA_ERROR = 50, 2142
+CT_CUENTAS, CT_CUENTAS_RES = 2149, 2150
+CT_PERIODOS = {5: 5, 15: 7}  # ProtoOATrendbarPeriod: M5 = 5, M15 = 7
+CT_TRAMO_DIAS = {5: 5, 15: 20}  # dias por consulta de velas (el servidor limita el rango)
+_ctrader = {"cuenta": None, "live": None, "simbolo": None, "nombre": None, "fallo": None, "avisado": False}
+_ctrader_lock = threading.Lock()
+
+
+def ctrader_activo():
+    return bool(CTRADER_CLIENT_ID and CTRADER_CLIENT_SECRET and CTRADER_ACCESS_TOKEN)
+
+
+class _CTraderError(Exception):
+    pass
+
+
+def _ctrader_conectar(live):
+    import websocket  # websocket-client
+    return websocket.create_connection(CTRADER_HOSTS[bool(live)], timeout=20)
+
+
+def _ctrader_pedir(ws, tipo, payload, esperado):
+    """Manda un mensaje y espera la respuesta del tipo esperado (ignora latidos y eventos)."""
+    mid = f"m{tipo}{time.monotonic_ns() % 10**9}"
+    ws.send(json.dumps({"clientMsgId": mid, "payloadType": tipo, "payload": payload}))
+    for _ in range(50):
+        msg = json.loads(ws.recv())
+        pt, pl = msg.get("payloadType"), msg.get("payload") or {}
+        if pt in (CT_ERROR_RES, CT_OA_ERROR):
+            raise _CTraderError(f"{pl.get('errorCode')}: {pl.get('description', '')}".strip())
+        if pt == esperado:
+            return pl
+    raise _CTraderError(f"sin respuesta {esperado}")
+
+
+def _ctrader_sesion():
+    """Abre una conexion autenticada con la cuenta (la busca la primera vez). Devuelve ws."""
+    c = _ctrader
+    app = {"clientId": CTRADER_CLIENT_ID, "clientSecret": CTRADER_CLIENT_SECRET}
+    if c["cuenta"] is None:
+        ws = _ctrader_conectar(False)
+        try:
+            _ctrader_pedir(ws, CT_APP_AUTH, app, CT_APP_AUTH_RES)
+            cuentas = _ctrader_pedir(ws, CT_CUENTAS, {"accessToken": CTRADER_ACCESS_TOKEN},
+                                     CT_CUENTAS_RES).get("ctidTraderAccount") or []
+        finally:
+            ws.close()
+        if CTRADER_CUENTA:
+            cuentas = [x for x in cuentas if str(x.get("traderLogin")) == CTRADER_CUENTA] or cuentas
+        if not cuentas:
+            raise _CTraderError("el token no tiene ninguna cuenta de cTrader")
+        cuentas.sort(key=lambda x: bool(x.get("isLive")))  # primero las demo
+        c["cuenta"], c["live"] = int(cuentas[0]["ctidTraderAccountId"]), bool(cuentas[0].get("isLive"))
+        c["login"] = cuentas[0].get("traderLogin")
+    ws = _ctrader_conectar(c["live"])
+    try:
+        _ctrader_pedir(ws, CT_APP_AUTH, app, CT_APP_AUTH_RES)
+        _ctrader_pedir(ws, CT_ACCOUNT_AUTH, {"ctidTraderAccountId": c["cuenta"], "accessToken": CTRADER_ACCESS_TOKEN},
+                       CT_ACCOUNT_AUTH_RES)
+        if c["simbolo"] is None:
+            simbolos = _ctrader_pedir(ws, CT_SYMBOLS, {"ctidTraderAccountId": c["cuenta"]}, CT_SYMBOLS_RES).get("symbol") or []
+            nombres = {(x.get("symbolName") or "").upper(): x for x in simbolos}
+            elegido = nombres.get(CTRADER_SIMBOLO.upper()) or next(
+                (x for n, x in nombres.items() if any(k in n for k in ("USTEC", "NAS100", "US100", "NDX"))), None)
+            if elegido is None:
+                raise _CTraderError(f"no encuentro el simbolo {CTRADER_SIMBOLO}")
+            c["simbolo"], c["nombre"] = int(elegido["symbolId"]), elegido.get("symbolName")
+        return ws
+    except Exception:
+        ws.close()
+        raise
+
+
+def _velas_ctrader(dias, minutos=15, ahora=None):
+    """Velas cerradas de USTEC (M15 o M5) de los ultimos `dias` dias, t = inicio en hora NY."""
+    ahora = ahora or datetime.now(NUEVA_YORK_TZ)
+    fin_ms = int(ahora.timestamp() * 1000)
+    ini_ms = fin_ms - int(dias * 86400 * 1000)
+    tramo = CT_TRAMO_DIAS[minutos] * 86400 * 1000
+    velas = {}
+    with _ctrader_lock:
+        ws = _ctrader_sesion()
+        try:
+            desde = ini_ms
+            while desde < fin_ms:
+                hasta = min(desde + tramo, fin_ms)
+                res = _ctrader_pedir(ws, CT_TRENDBARS, {
+                    "ctidTraderAccountId": _ctrader["cuenta"], "symbolId": _ctrader["simbolo"],
+                    "period": CT_PERIODOS[minutos], "fromTimestamp": desde, "toTimestamp": hasta}, CT_TRENDBARS_RES)
+                for b in res.get("trendbar") or []:
+                    low = b.get("low", 0)
+                    t = datetime.fromtimestamp(int(b["utcTimestampInMinutes"]) * 60, NUEVA_YORK_TZ)
+                    if t + timedelta(minutes=minutos) > ahora:
+                        continue  # vela todavia abierta
+                    velas[t] = {"t": t, "o": (low + b.get("deltaOpen", 0)) / 1e5, "h": (low + b.get("deltaHigh", 0)) / 1e5,
+                                "l": low / 1e5, "c": (low + b.get("deltaClose", 0)) / 1e5}
+                desde = hasta
+        finally:
+            ws.close()
+    return [velas[t] for t in sorted(velas)]
+
+
+def _dias_rango(rango):
+    return {"1d": 1, "5d": 5, "60d": 60}.get(rango, 5)
+
+
+def _velas_caja(rango="60d", minutos=15):
+    """Velas de las cajas: USTEC de cTrader si hay credenciales y responde; si no, el NQ de Yahoo.
+    Si cTrader falla, avisa una vez en Discord y sigue con Yahoo."""
+    if ctrader_activo():
+        try:
+            velas = _velas_ctrader(_dias_rango(rango) + (1 if rango == "1d" else 0), minutos)
+            if rango == "1d":
+                hoy = datetime.now(NUEVA_YORK_TZ).date()
+                velas = [v for v in velas if v["t"].date() >= hoy - timedelta(days=1)]
+            if velas:
+                if _ctrader["fallo"]:
+                    print("cTrader: vuelve a responder.")
+                _ctrader.update(fallo=None, avisado=False)
+                return velas
+            raise _CTraderError("sin velas")
+        except Exception as e:
+            error = _sin_secretos(e)
+            print(f"cTrader: sin velas ({error}); uso Yahoo.")
+            _ctrader["fallo"] = error
+            if not _ctrader["avisado"]:
+                _ctrader["avisado"] = True
+                enviar_discord("⚠️ USTEC -- cTrader no responde",
+                               f"No pude leer las velas de USTEC de cTrader ({error}). Sigo con el NQ de Yahoo "
+                               f"(~10 min de retraso). Si dice que el token caducó o no es válido, genera uno nuevo "
+                               f"en Playground (openapi.ctrader.com) y cámbialo en Northflank (`CTRADER_ACCESS_TOKEN`).",
+                               color=0xE67E22)
+    return _velas_nq_yahoo(rango, minutos)
+
+
+def generar_texto_ctrader():
+    """Texto de !ctrader_test: conexion, cuenta, simbolo y ultimas velas M15 (cTrader frente a Yahoo)."""
+    if not ctrader_activo():
+        return ("❌ Faltan variables en Northflank: `CTRADER_CLIENT_ID`, `CTRADER_CLIENT_SECRET` y "
+                "`CTRADER_ACCESS_TOKEN`. Las cajas siguen con Yahoo.")
+    try:
+        velas = _velas_ctrader(3, 15)
+    except Exception as e:
+        return f"❌ cTrader no responde: {_sin_secretos(e)}\nLas cajas siguen con Yahoo."
+    c = _ctrader
+    lineas = [f"✅ Conectado a cTrader · cuenta {c.get('login')} ({'real' if c['live'] else 'demo'}) · "
+              f"símbolo **{c['nombre']}**", "Últimas velas M15 (hora de tu gráfico):"]
+    try:
+        yahoo = {v["t"]: v for v in _velas_nq_yahoo("1d", 15)}
+    except Exception:
+        yahoo = {}
+    for v in velas[-4:]:
+        y = yahoo.get(v["t"])
+        lineas.append(f"`{_caja_hora_grafico(v['t'])}` O {v['o']:.1f} H {v['h']:.1f} L {v['l']:.1f} C {v['c']:.1f} "
+                      f"(mide {v['h'] - v['l']:.0f})" + (f" · NQ Yahoo C {y['c']:.1f}" if y else " · Yahoo aún no la tiene"))
+    return "\n".join(lineas)
+
+
 def _velas_nq_yahoo(rango="60d", minutos=15):
     """Velas cerradas del futuro NQ de M15 o M5 (t = inicio de la vela en hora NY)."""
     r = requests.get(URL_YAHOO_NQ, params={"interval": f"{minutos}m", "range": rango},
@@ -2603,7 +2781,7 @@ def _trozos(lineas, maximo=3900):
 def generar_reporte_caja():
     """Embeds del comando !caja_test: la regla simulada contra las operaciones reales."""
     try:
-        velas = _velas_nq_yahoo()
+        velas = _velas_caja()
     except Exception as e:
         return [discord.Embed(title="📦🌙 Caja USTEC -- sin datos",
                               description=f"No se pudieron descargar las velas del futuro NQ de Yahoo "
@@ -2614,7 +2792,7 @@ def generar_reporte_caja():
                               color=0xE24B4A)]
     m5 = {}
     try:
-        for sub in _velas_nq_yahoo(minutos=5):
+        for sub in _velas_caja(minutos=5):
             inicio = sub["t"] - timedelta(minutes=sub["t"].minute % 15)
             m5.setdefault(inicio, []).append(sub)
     except Exception as e:
@@ -2875,7 +3053,7 @@ def _caja_decidir(estado, ahora, icono, cabecera, nombre_caja, caja, v1, v2, que
                      f"**No se opera.**", color=0x95A5A6)
         return None
     try:
-        subs = [x for x in _velas_nq_yahoo(rango="1d", minutos=5)
+        subs = [x for x in _velas_caja(rango="1d", minutos=5)
                 if _caja_fin(v1) <= x["t"] < _caja_fin(v1) + timedelta(minutes=15)]
     except Exception as e:
         print(f"Caja USTEC: sin velas M5 del NQ ({_sin_secretos(e)})")
@@ -2911,7 +3089,7 @@ def _caja_seguir(estado, ahora, icono, velas, op, limite, texto_cierre):
         toca_sl, toca_tp = _caja_toca(v, d, sl, tp)
         if toca_sl and toca_tp:  # los dos en la misma vela: mira sus velas M5; si no se sabe, stop
             try:
-                subs = [x for x in _velas_nq_yahoo(rango="5d", minutos=5) if v["t"] <= x["t"] < _caja_fin(v)]
+                subs = [x for x in _velas_caja(rango="5d", minutos=5) if v["t"] <= x["t"] < _caja_fin(v)]
             except Exception:
                 subs = []
             for sub in subs:
@@ -2955,7 +3133,7 @@ def revisar_caja_apertura(ahora=None):
     if minuto > 10 * 60 + 5 and (estado["op"] is None or minuto % 5):
         return
     try:
-        velas = [v for v in _velas_nq_yahoo(rango="1d") if v["t"].date() == ahora.date()]
+        velas = [v for v in _velas_caja(rango="1d") if v["t"].date() == ahora.date()]
     except Exception as e:
         print(f"Caja USTEC: sin velas del NQ ({_sin_secretos(e)})")
         return
@@ -3097,7 +3275,7 @@ def revisar_caja_noche(ahora=None):
     elif minuto % 5:
         return
     try:
-        velas = _velas_nq_yahoo(rango="5d")
+        velas = _velas_caja(rango="5d")
     except Exception as e:
         print(f"Caja USTEC (noche): sin velas del NQ ({_sin_secretos(e)})")
         return
@@ -4690,6 +4868,13 @@ async def on_message(message):
             await message.channel.send(embed=embed)
         except Exception as e:
             print(f"Error con !USTEC ({_sin_secretos(e)})")
+        return
+    if contenido in ("!ctrader_test", "!ctrader"):
+        try:
+            texto = await asyncio.to_thread(generar_texto_ctrader)
+            await message.channel.send(content=texto[:1900])
+        except Exception as e:
+            print(f"Error con !ctrader_test ({_sin_secretos(e)})")
         return
     if contenido in ("!caja_test", "!cajatest"):
         try:

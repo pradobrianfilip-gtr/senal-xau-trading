@@ -52,6 +52,9 @@ Formato: `AAAA-MM-DD — decisión — motivo`.
   regenera en Playground y se cambia en Northflank (sin refresco automático, para no guardar tokens en Discord).
   Desde el entorno de Claude no se pudo probar (puerto 5036 bloqueado); probado con un servidor simulado — decisión
   del usuario (elige cTrader, gratis, frente a MetaApi ~10 €/mes; motivo: el retraso de Yahoo, p. ej. 24/11).
+  Primer intento en vivo (03/12): "CH_CLIENT_AUTH_FAILURE: wrong random id" (Client ID mal copiado): las claves se
+  limpian de comillas/espacios/caracteres invisibles (`_limpiar_clave`) y `!ctrader_test` muestra, si falla, la
+  longitud y el inicio de cada variable (sin enseñar las claves).
 - 2026-12-03 — **Caja 🌙, 2.º factor: también la "ruptura de estructura"** (`_caja_ultimos_swings`,
   `CAJA_SWING_VECINAS = 1`): además del cierre de confirmación fuera de la caja en el sentido de la 8.ª vela, el aviso
   aparte sale con la primera vela (01:45–05:00) que **cierra por encima del último máximo o por debajo del último

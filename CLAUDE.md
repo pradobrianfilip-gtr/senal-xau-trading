@@ -42,6 +42,16 @@ de consulta del estado.
 
 Formato: `AAAA-MM-DD — decisión — motivo`.
 
+- 2026-12-03 — **Velas de las cajas en tiempo real desde cTrader (USTEC de la cuenta del usuario)**
+  (`_velas_caja` → `_velas_ctrader`, cTrader Open API por WebSocket JSON, `websocket-client`): si están
+  `CTRADER_CLIENT_ID`, `CTRADER_CLIENT_SECRET` y `CTRADER_ACCESS_TOKEN` (Northflank, secretos), las cajas 📦/🌙 y
+  `!caja_test` usan las velas M15/M5 de **USTEC** de su cuenta demo de cTrader (sin retraso, solo velas cerradas; la
+  primera cuenta demo del token o la de `CTRADER_CUENTA`; símbolo `CTRADER_SIMBOLO`, por defecto USTEC). Si cTrader
+  falla, se sigue con el NQ de Yahoo y se avisa **una vez** en Discord ("⚠️ USTEC -- cTrader no responde"). Comando
+  **`!ctrader_test`**: cuenta, símbolo y últimas velas frente a Yahoo. El token de acceso caduca (~30 días): se
+  regenera en Playground y se cambia en Northflank (sin refresco automático, para no guardar tokens en Discord).
+  Desde el entorno de Claude no se pudo probar (puerto 5036 bloqueado); probado con un servidor simulado — decisión
+  del usuario (elige cTrader, gratis, frente a MetaApi ~10 €/mes; motivo: el retraso de Yahoo, p. ej. 24/11).
 - 2026-12-03 — **Caja 🌙, 2.º factor: también la "ruptura de estructura"** (`_caja_ultimos_swings`,
   `CAJA_SWING_VECINAS = 1`): además del cierre de confirmación fuera de la caja en el sentido de la 8.ª vela, el aviso
   aparte sale con la primera vela (01:45–05:00) que **cierra por encima del último máximo o por debajo del último
@@ -583,8 +593,11 @@ respaldo de Discord):
 | `DISCORD_CHANNEL_ID_RESPALDO` | Canal del mensaje de respaldo (por defecto, el de señales) | No |
 | `PORT` | Puerto del health check (8080) y de la API de la app | No |
 | `API_TOKEN` | Token de la API de la app de iPhone (`/api/...`); sin él la API está apagada | No |
+| `CTRADER_CLIENT_ID` / `CTRADER_CLIENT_SECRET` / `CTRADER_ACCESS_TOKEN` | cTrader Open API: velas de USTEC en tiempo real para las cajas (sin ellas, Yahoo) | No |
+| `CTRADER_REFRESH_TOKEN` | Guardado para renovar el token a mano (el bot no lo usa) | No |
+| `CTRADER_CUENTA` / `CTRADER_SIMBOLO` | Cuenta (login) y símbolo de cTrader si no son los de por defecto (primera demo, USTEC) | No |
 
-El bot necesita el intent **Message Content** (para `!stats`, `!USTEC` y `!caja_test`; los botones 📊 y 📈 funcionan sin él) y el
+El bot necesita el intent **Message Content** (para `!stats`, `!USTEC`, `!caja_test` y `!ctrader_test`; los botones 📊 y 📈 funcionan sin él) y el
 permiso **Fijar mensajes** (respaldo).
 
 ## Despliegue (Northflank)
@@ -595,6 +608,7 @@ permiso **Fijar mensajes** (respaldo).
 
 ## Historial de cambios
 
+- 2026-12-03 — Cajas con velas de USTEC en tiempo real desde cTrader (Yahoo de respaldo) y `!ctrader_test`.
 - 2026-12-03 — Caja 🌙: el 2.º factor también avisa con la ruptura de estructura (último máximo/mínimo).
 - 2026-12-02 — Aviso de entrada de las cajas sin la línea de la cuenta (`CAJA_MOSTRAR_CUENTA = False`).
 - 2026-12-02 — Prueba 2.0 cerrada (cuenta quemada; sin más registros). Oro, ATLAS y niveles del día siguen en pausa.

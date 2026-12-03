@@ -2400,9 +2400,15 @@ CAJA_STOPS = ("sin stop", "0,2 %", "caja")  # el primero es el de la regla; los 
 #   {"clientMsgId", "payloadType", "payload"}; una conexion por consulta.
 # ---------------------------------------------------------------------------
 
-CTRADER_CLIENT_ID = os.getenv("CTRADER_CLIENT_ID", "").strip()
-CTRADER_CLIENT_SECRET = os.getenv("CTRADER_CLIENT_SECRET", "").strip()
-CTRADER_ACCESS_TOKEN = os.getenv("CTRADER_ACCESS_TOKEN", "").strip()
+def _limpiar_clave(nombre):
+    """Variable de cTrader sin comillas, espacios ni caracteres invisibles (al copiar desde el
+    movil a veces se cuelan); las claves de cTrader solo llevan letras, numeros, _ y -."""
+    return re.sub(r"[^A-Za-z0-9_\-]", "", os.getenv(nombre, ""))
+
+
+CTRADER_CLIENT_ID = _limpiar_clave("CTRADER_CLIENT_ID")
+CTRADER_CLIENT_SECRET = _limpiar_clave("CTRADER_CLIENT_SECRET")
+CTRADER_ACCESS_TOKEN = _limpiar_clave("CTRADER_ACCESS_TOKEN")
 CTRADER_SIMBOLO = os.getenv("CTRADER_SIMBOLO", "USTEC").strip() or "USTEC"
 CTRADER_CUENTA = os.getenv("CTRADER_CUENTA", "").strip()  # numero de cuenta (login) si hay varias
 CTRADER_HOSTS = {False: "wss://demo.ctraderapi.com:5036", True: "wss://live.ctraderapi.com:5036"}
@@ -2553,7 +2559,16 @@ def generar_texto_ctrader():
     try:
         velas = _velas_ctrader(3, 15)
     except Exception as e:
-        return f"❌ cTrader no responde: {_sin_secretos(e)}\nLas cajas siguen con Yahoo."
+        cid = CTRADER_CLIENT_ID
+        crudo = os.getenv("CTRADER_CLIENT_ID", "")
+        return (f"❌ cTrader no responde: {_sin_secretos(e)}\nLas cajas siguen con Yahoo.\n"
+                f"Revisión de las variables (sin mostrar las claves):\n"
+                f"• `CTRADER_CLIENT_ID`: {len(cid)} caracteres, empieza por `{cid[:5]}…`, "
+                f"{'con' if '_' in cid else '**SIN**'} guion bajo"
+                + (f" · se quitaron {len(crudo) - len(cid)} caracteres raros (espacios, comillas…)" if len(crudo) != len(cid) else "")
+                + f"\n• `CTRADER_CLIENT_SECRET`: {len(CTRADER_CLIENT_SECRET)} caracteres\n"
+                f"• `CTRADER_ACCESS_TOKEN`: {len(CTRADER_ACCESS_TOKEN)} caracteres\n"
+                f"El Client ID de cTrader es «número_cadena larga» (~50 caracteres) y el Secret, otra cadena (~50).")
     c = _ctrader
     lineas = [f"✅ Conectado a cTrader · cuenta {c.get('login')} ({'real' if c['live'] else 'demo'}) · "
               f"símbolo **{c['nombre']}**", "Últimas velas M15 (hora de tu gráfico):"]

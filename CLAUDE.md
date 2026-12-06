@@ -42,6 +42,14 @@ de consulta del estado.
 
 Formato: `AAAA-MM-DD — decisión — motivo`.
 
+- 2026-12-06 — **Las cajas conservan la memoria entre redeploys** (opción A: respaldo en Discord):
+  `_guardar_estado_cajas` escribe en `cajas_estado.json` (`ARCHIVO_ESTADO_CAJAS`) el estado de 📦, 🌙 y 2.º factor
+  (caja, avisos ya mandados, operación abierta y resultado) y los últimos 100 avisos de la app; cada vez que cambia
+  se sube al momento al mensaje fijado de respaldo. Al arrancar (`_cargar_estado_cajas`, tras `_restaurar_respaldo`)
+  se recupera: sigue las operaciones abiertas hasta su TP o cierre y no repite avisos. Antes, un redeploy después de
+  la ventana de decisión (p. ej. a las 18:00 con una 📦 abierta) perdía el aviso del TP/cierre y la app perdía su
+  historial. Probado simulando redeploys con una 📦 y un 2.º factor abiertos — decisión del usuario (eligió la A frente
+  a un volumen de Northflank o una base de datos externa).
 - 2026-12-03 — **cTrader apagado: las cajas vuelven a Yahoo** (`CTRADER_ACTIVO = False`): la app de cTrader no
   autenticaba ("CH_CLIENT_AUTH_FAILURE: wrong random id", el usuario escribió al soporte). Sin aviso "⚠️ cTrader no
   responde"; `!ctrader_test` dice que está apagado. El código se queda para encenderlo cuando cTrader funcione. Las
@@ -587,6 +595,7 @@ respaldo de Discord):
 - `historial_nasdaq.csv` — una fila por operación del Nasdaq cerrada (entrada, salida, % y motivo).
 - `nasdaq_estado.json` — avisos del Nasdaq ya mandados hoy (zona de ruido y R1).
 - `historial_nasdaq_r1.csv` — una fila por operación R1 cerrada (TP/SL/CIERRE y resultado en R).
+- `cajas_estado.json` — estado de las cajas 📦/🌙/2.º factor y últimos avisos de la app (memoria entre redeploys).
 - `operaciones_ustec.csv` (en el repo, no en el disco) — operaciones manuales del usuario para `!USTEC`;
   lo mantiene Claude y el bot lo lee de GitHub (`URL_OPERACIONES_USTEC`).
 
@@ -619,6 +628,7 @@ permiso **Fijar mensajes** (respaldo).
 
 ## Historial de cambios
 
+- 2026-12-06 — Cajas: memoria entre redeploys (`cajas_estado.json` en el respaldo de Discord).
 - 2026-12-03 — cTrader apagado (`CTRADER_ACTIVO = False`): las cajas vuelven al NQ de Yahoo, sin aviso.
 - 2026-12-03 — `!USTEC` sin la prueba 2.0 (solo el total de la prueba 1).
 - 2026-12-03 — Cajas con velas de USTEC en tiempo real desde cTrader (Yahoo de respaldo) y `!ctrader_test`.

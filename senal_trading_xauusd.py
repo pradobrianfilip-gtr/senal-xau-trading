@@ -147,7 +147,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import requests
 import discord
 from discord.ext import tasks
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 # ---------------------------------------------------------------------------
@@ -2926,6 +2926,83 @@ _caja_noche8 = {"caja_t": None, "enviados": set(), "op": None}
 _caja_avisos_api = deque(maxlen=100)
 _caja_api_lock = threading.Lock()
 
+# Memoria de las cajas entre redeploys (2026-12-06, opcion A del usuario): el estado de las tres cajas
+# (📦, 🌙 y 2.o factor: caja, avisos ya mandados, operacion abierta y resultado) y los ultimos avisos de
+# la app se guardan en ARCHIVO_ESTADO_CAJAS, que va al mensaje fijado de respaldo de Discord. Al
+# arrancar se recupera: sigue las operaciones abiertas (TP / cierre) y no repite avisos.
+ARCHIVO_ESTADO_CAJAS = os.environ.get("ARCHIVO_ESTADO_CAJAS", "cajas_estado.json")
+_cajas_guardado = {"texto": None}
+
+
+def _a_json(x):
+    if isinstance(x, datetime):
+        return {"__dt": x.isoformat()}
+    if isinstance(x, date):
+        return {"__d": x.isoformat()}
+    if isinstance(x, set):
+        return {"__set": sorted(x)}
+    if isinstance(x, dict):
+        return {k: _a_json(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [_a_json(v) for v in x]
+    return x
+
+
+def _de_json(x):
+    if isinstance(x, dict):
+        if "__dt" in x:
+            return datetime.fromisoformat(x["__dt"]).astimezone(NUEVA_YORK_TZ)
+        if "__d" in x:
+            return date.fromisoformat(x["__d"])
+        if "__set" in x:
+            return set(x["__set"])
+        return {k: _de_json(v) for k, v in x.items()}
+    if isinstance(x, list):
+        return [_de_json(v) for v in x]
+    return x
+
+
+def _guardar_estado_cajas():
+    """Guarda el estado de las cajas si cambio. Devuelve True si se escribio."""
+    with _caja_api_lock:
+        avisos = list(_caja_avisos_api)
+    datos = {"apertura": _caja_vivo, "noche": _caja_noche, "noche8": _caja_noche8, "avisos": avisos}
+    texto = json.dumps(_a_json(datos), ensure_ascii=False, sort_keys=True)
+    if texto == _cajas_guardado["texto"]:
+        return False
+    try:
+        _escribir_atomico(ARCHIVO_ESTADO_CAJAS, lambda f: f.write(texto))
+        _cajas_guardado["texto"] = texto
+        return True
+    except Exception as e:
+        print(f"Caja USTEC: no se pudo guardar el estado ({e})")
+        return False
+
+
+def _cargar_estado_cajas():
+    """Al arrancar: recupera el estado de las cajas (del disco o del respaldo de Discord)."""
+    if not os.path.isfile(ARCHIVO_ESTADO_CAJAS):
+        return
+    try:
+        with open(ARCHIVO_ESTADO_CAJAS, "r", encoding="utf-8") as f:
+            texto = f.read()
+        datos = _de_json(json.loads(texto))
+        for clave, estado in (("apertura", _caja_vivo), ("noche", _caja_noche), ("noche8", _caja_noche8)):
+            if isinstance(datos.get(clave), dict):
+                estado.clear()
+                estado.update(datos[clave])
+                estado["enviados"] = set(estado.get("enviados") or ())
+        with _caja_api_lock:
+            _caja_avisos_api.clear()
+            _caja_avisos_api.extend(datos.get("avisos") or [])
+        _cajas_guardado["texto"] = texto
+        abiertas = [n for n, e in (("📦", _caja_vivo), ("🌙", _caja_noche), ("🌙🧭", _caja_noche8))
+                    if e.get("op") is not None and "fin" not in e.get("enviados", ())]
+        print(f"Caja USTEC: estado recuperado ({len(_caja_avisos_api)} avisos"
+              + (f"; operaciones abiertas: {' '.join(abiertas)}" if abiertas else "") + ").")
+    except Exception as e:
+        print(f"Caja USTEC: no se pudo recuperar el estado ({e})")
+
 
 def _caja_avisar(estado, clave, cierre, ahora, titulo, texto, color=COLOR_USTEC):
     """Manda un aviso una sola vez, y no si su vela cerro hace demasiado (tras un reinicio)."""
@@ -4599,7 +4676,7 @@ _firma_respaldo = None   # (ruta, tamano, mtime) de lo ultimo subido
 
 def _archivos_respaldo():
     return [ARCHIVO_HISTORIAL, ARCHIVO_SENALES_ABIERTAS, ARCHIVO_HISTORIAL_NASDAQ,
-            ARCHIVO_HISTORIAL_NASDAQ_R1, ARCHIVO_ESTADO_NASDAQ]
+            ARCHIVO_HISTORIAL_NASDAQ_R1, ARCHIVO_ESTADO_NASDAQ, ARCHIVO_ESTADO_CAJAS]
 
 
 def _firma_archivos():
@@ -4798,6 +4875,10 @@ async def revisar_caja_periodicamente():
             await asyncio.to_thread(revisar)
         except Exception as e:
             print(f"Caja USTEC: error inesperado ({_sin_secretos(e)})")
+    # Si cambio algo (aviso, operacion, resultado), se guarda y se sube al respaldo al momento,
+    # para que un redeploy justo despues no lo pierda.
+    if await asyncio.to_thread(_guardar_estado_cajas):
+        await _subir_respaldo()
 
 
 @tasks.loop(minutes=30)
@@ -4834,6 +4915,7 @@ async def on_ready():
     # Antes de arrancar los bucles: recuperar los historiales si el disco viene
     # vacio (cada deploy en Northflank empieza de cero).
     await _restaurar_respaldo()
+    _cargar_estado_cajas()
 
     if _canal is not None and not ORO_ACTIVO:
         await _canal.send(

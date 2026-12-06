@@ -3052,71 +3052,59 @@ def _caja_eur(pts):
     return _eur(pts * CAJA_EUR_PUNTO_LOTE * _caja_lote()[0])
 
 
+def _precio(x):
+    """Precio con formato español: 27356.75 -> 27.356,75."""
+    return f"{x:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
 def _caja_aviso_caja(estado, ahora, icono, cabecera, nombre_caja, rango, h1, h2, h3_color=None):
-    """h3_color: hora de cierre de la 2.a vela si la 2.a oportunidad va por su color (🌙)."""
-    """Aviso de que la caja ya esta marcada y el bot la esta vigilando (una vez por caja)."""
-    _caja_avisar(estado, "caja", ahora, ahora, f"{icono}📏 USTEC -- caja de las {nombre_caja} marcada",
-                 f"**{cabecera}** · la vela de las {nombre_caja} mide **{rango:.0f} pts**\n"
-                 f"1️⃣ Vela de las **{h1}**: si cierra fuera de la caja y mide **{CAJA_CUERPO_MULT * rango:.0f} pts** "
-                 f"o más (el doble) → entrada a las **{h2}**.\n"
-                 + (f"2️⃣ Si no, entrada en el sentido de la vela de las **{h2}** (verde → BUY, roja → SELL), "
-                    f"al cerrar (**{h3_color}**)."
-                    if h3_color else
-                    f"2️⃣ Si no, en la vela de las **{h2}** entro en cuanto una vela de 5 min "
-                    f"cierre **{CAJA_MARGEN_M5} pts o más fuera** de la caja, en ese sentido."),
-                 color=0x95A5A6)
+    """Aviso corto de que la caja ya esta marcada (2026-12-06: avisos cortos)."""
+    _caja_avisar(estado, "caja", ahora, ahora, f"{icono} Caja {nombre_caja} · {cabecera}",
+                 f"{rango:.0f} pts · la vela de las {h1} tiene que cerrar fuera y medir ≥ "
+                 f"{CAJA_CUERPO_MULT * rango:.0f}", color=0x95A5A6)
 
 
 CAJA_MOSTRAR_CUENTA = False  # linea "💰 Cuenta" del aviso: apagada al cerrar la prueba 2.0 (2026-12-02)
 
 
 def _caja_aviso_entrada(estado, ahora, icono, cabecera, op, nombre_caja, rango, texto_limite=""):
-    """Aviso de entrada: confirmacion, doble, BUY/SELL, TP y stop en puntos."""
+    """Aviso de entrada corto (2026-12-06): titulo con lado y hora; motivo en una linea; "entra ya
+    a mercado" (lo que manda es entrar al momento) y la referencia del NQ (entrada -> TP)."""
     d, v = op["dir"], op["vela"]
     lado = "BUY" if d > 0 else "SELL"
-    sl_pts = v["c"] * CAJA_SL_PCT / 100
-    _caja_avisar(estado, "entrada", _caja_fin(v), ahora,
-                 f"{icono}{'🟢' if d > 0 else '🔴'} USTEC -- {lado}" + ((" (2.º factor: ruptura de estructura)" if op.get("bos") is not None else " (2.º factor: 8.ª vela)")
-                                                             if op.get("ocho") else ""),
-                 f"**{cabecera}** · caja de las {nombre_caja}: {rango:.0f} pts\n"
-                 + (f"🧭 **Ruptura de estructura:** la vela de las **{_caja_hora_grafico(v['t'])}** cerró "
-                    f"{'por encima del último máximo' if d > 0 else 'por debajo del último mínimo'} "
-                    f"({op['bos']:.2f}) ({v['h'] - v['l']:.0f} pts)\n"
-                    f"⚠️ Es el **2.º factor**, no la regla de la vela decisiva ({op['regla']}). **Decides tú.**\n"
-                    if op.get("bos") is not None else
-                    f"🧭 **8.ª vela:** la de la **01:45** marcó **{lado}**"
-                    + ("" if v["t"] == op["v8"]["t"] else
-                       f"; la de las **{_caja_hora_grafico(v['t'])}** cerró "
-                       f"{'verde por encima' if d > 0 else 'roja por debajo'} de la caja")
-                    + f" ({v['h'] - v['l']:.0f} pts)\n"
-                    f"⚠️ Es el **2.º factor**, no la regla de la vela decisiva ({op['regla']}). **Decides tú.**\n"
-                    if op.get("ocho") else
-                    f"✅ **Vela decisiva:** la de las **{_caja_hora_grafico(v['t'])}** cerró "
-                    f"{'verde por encima' if d > 0 else 'roja por debajo'} de la caja y mide "
-                    f"**{v['h'] - v['l']:.0f} pts** (la caja, {rango:.0f})\n"
-                    if op.get("decisiva") else
-                    f"➖ La vela de las {_caja_hora_grafico(v['t'] - timedelta(minutes=15))} no confirmó\n"
-                    f"✅ **Confirmación:** la vela de las **{_caja_hora_grafico(v['t'])}** cerró "
-                    f"{'verde (alcista)' if d > 0 else 'roja (bajista)'}\n"
-                    if op.get("color") else
-                    f"➖ La vela de las {_caja_hora_grafico(_caja_inicio_m15(v['t']) - timedelta(minutes=15))} "
-                    f"no confirmó\n✅ **Confirmación:** la vela de las **{_caja_hora_grafico(_caja_inicio_m15(v['t']))}** "
-                    f"sale {'por encima' if d > 0 else 'por debajo'} de la caja\n"
-                    if op.get("segunda") else
-                    f"✅ **Confirmación:** la vela de las **{_caja_hora_grafico(v['t'])}** cerró "
-                    f"{'por encima' if d > 0 else 'por debajo'} de la caja\n")
-                 + ("" if op.get("segunda") or op.get("decisiva") or op.get("ocho") else
-                    f"✅ **Doble:** mide {v['h'] - v['l']:.0f} pts, más del doble que la de las {nombre_caja}\n")
-                 + "\n"
-                 f"**Entra en: {lado}** a mercado ({_caja_hora_grafico(_caja_fin(v))} de tu gráfico)\n"
-                 f"🎯 TP: **{'+' if d > 0 else '-'}{CAJA_TP_PUNTOS} pts** desde tu entrada "
-                 f"(≈ {_caja_eur(CAJA_TP_PUNTOS)} con **{_lote_txt(_caja_lote()[0])} lotes**)\n"
-                 + ((f"💰 Cuenta ≈ {_caja_lote()[1]:.0f} €"
-                     + (f" · lote {_lote_txt(CAJA_LOTE_INICIAL)} hasta llegar a {CAJA_CUENTA_CAMBIO:.0f} €, luego "
-                        f"{_lote_txt(CAJA_LOTE)}\n" if _caja_lote()[0] < CAJA_LOTE else "\n"))
-                    if CAJA_MOSTRAR_CUENTA else "")
-                 + (f"🛑 Stop: **{'-' if d > 0 else '+'}{sl_pts:.0f} pts** (0,2 %) (≈ {_caja_eur(-sl_pts)})"
-                    if CAJA_CON_STOP else f"Sin stop: si no llega al TP, se cierra {texto_limite}."),
+    hora = _caja_hora_grafico(_caja_fin(v))
+    entrada, tp = v["c"], v["c"] + d * CAJA_TP_PUNTOS
+    lado_caja = "por encima de" if d > 0 else "por debajo de"
+    if op.get("bos") is not None:
+        tipo, motivo = " · 2.º factor", (f"Rompe el último {'máximo' if d > 0 else 'mínimo'} ({_precio(op['bos'])}) "
+                                          f"· {op['regla']} · decides tú")
+    elif op.get("ocho"):
+        tipo = " · 2.º factor"
+        motivo = (f"La 8.ª vela (01:45) cerró {lado_caja} la caja" if v["t"] == op["v8"]["t"] else
+                  f"La 8.ª vela marcó {lado}; la de las {_caja_hora_grafico(v['t'])} cerró {lado_caja} la caja") \
+            + f" · {op['regla']} · decides tú"
+    elif op.get("decisiva"):
+        tipo = " · regla"
+        motivo = (f"Vela decisiva {_caja_hora_grafico(v['t'])}: {'verde' if d > 0 else 'roja'}, "
+                  f"{v['h'] - v['l']:.0f} pts, {lado_caja} la caja")
+    elif op.get("segunda"):
+        tipo = ""
+        motivo = f"Salió {lado_caja} la caja (vela de las {_caja_hora_grafico(_caja_inicio_m15(v['t']))})"
+    else:
+        tipo = ""
+        motivo = (f"La vela de las {_caja_hora_grafico(v['t'])} cerró {lado_caja} la caja y midió "
+                  f"{v['h'] - v['l']:.0f} pts (el doble)")
+    cierre = texto_limite.replace("a las ", "").replace(" de tu gráfico", "")
+    sl_pts = entrada * CAJA_SL_PCT / 100
+    _caja_avisar(estado, "entrada", _caja_fin(v), ahora, f"{icono}{'🟢' if d > 0 else '🔴'} {lado} · {hora}{tipo}",
+                 f"{motivo}\n"
+                 f"⚡ **Entra ya a mercado** · TP {'+' if d > 0 else '−'}{CAJA_TP_PUNTOS} pts desde tu entrada "
+                 f"(≈ {_caja_eur(CAJA_TP_PUNTOS).lstrip('+')})\n"
+                 f"Ref. NQ: {_precio(entrada)} → {_precio(tp)} · "
+                 + (f"stop {'−' if d > 0 else '+'}{sl_pts:.0f} pts" if CAJA_CON_STOP else "sin stop")
+                 + f" · cierre {cierre}"
+                 + ((f"\n💰 Cuenta ≈ {_caja_lote()[1]:.0f} € · lote {_lote_txt(_caja_lote()[0])}")
+                    if CAJA_MOSTRAR_CUENTA else ""),
                  color=0x2ECC71 if d > 0 else 0xE74C3C)
 
 
@@ -3131,23 +3119,18 @@ def _caja_decidir(estado, ahora, icono, cabecera, nombre_caja, caja, v1, v2, que
     if d := _caja_ruptura(v1, caja):
         estado["op"] = {"dir": d, "vela": v1}
         return estado["op"]
-    _caja_avisar(estado, "espera", _caja_fin(v1), ahora, f"{icono}⏳ USTEC -- la vela de las {h1} no confirma",
-                 f"**{cabecera}** · caja de las {nombre_caja}: {rango:.0f} pts\n"
-                 f"➖ La vela de las {h1} ({v1['h'] - v1['l']:.0f} pts) no rompió la caja con el doble de tamaño.\n"
-                 + (f"⏳ Miro la vela de las **{h2}**: al cerrar, entra en su sentido (verde → BUY, roja → SELL)."
-                    if por_color else
-                    f"⏳ Miro la vela de las **{h2}**: en cuanto una vela de 5 min cierre {CAJA_MARGEN_M5} pts o más "
-                    f"fuera de la caja, entra en ese sentido "
-                    f"(te aviso al momento, con las velas de 5 minutos)."))
+    _caja_avisar(estado, "espera", _caja_fin(v1), ahora, f"{icono}⏳ {h1} no confirma",
+                 (f"Entro en el sentido de la vela de las {h2} al cerrar" if por_color else
+                  f"Espero que salga de la caja en la vela de las {h2} (M5 ≥ {CAJA_MARGEN_M5} pts fuera)"),
+                 color=0xD4A017)
     if por_color:  # 🌙: el sentido de la 2.a vela, a su cierre
         if v2 is None:
             return None
         if d := _caja_color(v2):
             estado["op"] = {"dir": d, "vela": v2, "segunda": True, "color": True}
             return estado["op"]
-        _caja_avisar(estado, "fin", _caja_fin(v2), ahora, f"{icono}➖ USTEC -- {que_no}",
-                     f"**{cabecera}** · la vela de las {h2} cerró igual que abrió (sin sentido). "
-                     f"**No se opera.**", color=0x95A5A6)
+        _caja_avisar(estado, "fin", _caja_fin(v2), ahora, f"{icono}➖ {que_no.capitalize()}",
+                     f"La vela de las {h2} cerró igual que abrió", color=0x95A5A6)
         return None
     try:
         subs = [x for x in _velas_caja(rango="1d", minutos=5)
@@ -3160,10 +3143,8 @@ def _caja_decidir(estado, ahora, icono, cabecera, nombre_caja, caja, v1, v2, que
         estado["op"] = {"dir": d, "vela": sub, "segunda": True}
         return estado["op"]
     if v2 is not None:
-        _caja_avisar(estado, "fin", _caja_fin(v2), ahora, f"{icono}➖ USTEC -- {que_no}",
-                     f"**{cabecera}** · caja de las {nombre_caja}: {rango:.0f} pts\n"
-                     f"Ni la vela de las {h1} rompió con el doble ni la de las {h2} salió de la caja. "
-                     f"**No se opera.**", color=0x95A5A6)
+        _caja_avisar(estado, "fin", _caja_fin(v2), ahora, f"{icono}➖ {que_no.capitalize()}",
+                     f"Ni la {h1} confirmó ni la vela de las {h2} salió de la caja", color=0x95A5A6)
     return None
 
 
@@ -3179,9 +3160,9 @@ def _caja_seguir(estado, ahora, icono, velas, op, limite, texto_cierre):
         if v["t"] >= limite:  # hueco (fin de semana): se cierra a la apertura
             pts = (v["o"] - entrada) * d
             estado["resultado"] = {"motivo": "CIERRE", "puntos": pts, "hora": v["t"]}
-            _caja_avisar(estado, "fin", v["t"], ahora, f"{icono}⏹️ USTEC -- {lado}: cierra",
-                         f"{texto_cierre} sin tocar TP ni stop: cierra la {lado} de las {hora}. "
-                         f"Resultado ≈ **{pts:+.0f} pts** ({_caja_eur(pts)}).")
+            _caja_avisar(estado, "fin", v["t"], ahora, f"{icono}⏹️ Cierre {texto_cierre}",
+                         f"{lado} de las {hora} · {_precio(entrada)} → {_precio(v['o'])} · "
+                         f"{pts:+.0f} pts ≈ {_caja_eur(pts)}", color=0xE67E22)
             return
         toca_sl, toca_tp = _caja_toca(v, d, sl, tp)
         if toca_sl and toca_tp:  # los dos en la misma vela: mira sus velas M5; si no se sabe, stop
@@ -3196,22 +3177,22 @@ def _caja_seguir(estado, ahora, icono, velas, op, limite, texto_cierre):
                     break
         if toca_sl:
             estado["resultado"] = {"motivo": "SL", "puntos": -sl_pts, "hora": _caja_fin(v)}
-            _caja_avisar(estado, "fin", _caja_fin(v), ahora, f"{icono}❌ USTEC -- {lado}: stop tocado",
-                         f"La {lado} de las {hora} tocó el stop: **-{sl_pts:.0f} pts** "
-                         f"(≈ {_caja_eur(-sl_pts)}).", color=0xE74C3C)
+            _caja_avisar(estado, "fin", _caja_fin(v), ahora, f"{icono}❌ Stop −{sl_pts:.0f}",
+                         f"{lado} de las {hora} · {_precio(entrada)} → {_precio(sl)} · ≈ {_caja_eur(-sl_pts)}",
+                         color=0xE74C3C)
             return
         if toca_tp:
             estado["resultado"] = {"motivo": "TP", "puntos": float(CAJA_TP_PUNTOS), "hora": _caja_fin(v)}
-            _caja_avisar(estado, "fin", _caja_fin(v), ahora, f"{icono}✅ USTEC -- {lado}: TP +{CAJA_TP_PUNTOS} pts",
-                         f"La {lado} de las {hora} llegó al objetivo: **+{CAJA_TP_PUNTOS} pts** "
-                         f"(≈ {_caja_eur(CAJA_TP_PUNTOS)}). Cierra si no tenías el TP puesto.", color=0x2ECC71)
+            _caja_avisar(estado, "fin", _caja_fin(v), ahora, f"{icono}✅ TP +{CAJA_TP_PUNTOS} · {lado} {hora}",
+                         f"{_precio(entrada)} → {_precio(tp)} · ≈ {_caja_eur(CAJA_TP_PUNTOS)} · "
+                         f"cierra si no tenías el TP puesto", color=0x2ECC71)
             return
         if _caja_fin(v) >= limite:
             pts = (v["c"] - entrada) * d
             estado["resultado"] = {"motivo": "CIERRE", "puntos": pts, "hora": _caja_fin(v)}
-            _caja_avisar(estado, "fin", _caja_fin(v), ahora, f"{icono}⏹️ USTEC -- {lado}: cierra",
-                         f"{texto_cierre} sin tocar TP ni stop: cierra la {lado} de las {hora}. "
-                         f"Resultado ≈ **{pts:+.0f} pts** ({_caja_eur(pts)}).")
+            _caja_avisar(estado, "fin", _caja_fin(v), ahora, f"{icono}⏹️ Cierre {texto_cierre}",
+                         f"{lado} de las {hora} · {_precio(entrada)} → {_precio(v['c'])} · "
+                         f"{pts:+.0f} pts ≈ {_caja_eur(pts)}", color=0xE67E22)
             return
 
 
@@ -3248,20 +3229,13 @@ def revisar_caja_apertura(ahora=None):
         return
     _caja_aviso_entrada(estado, ahora, "📦", dia, estado["op"], "15:00", rango, "a las 23:00 de tu gráfico")
     _caja_seguir(estado, ahora, "📦", velas, estado["op"], ahora.replace(hour=16, minute=0, second=0, microsecond=0),
-                 "Wall Street cierra (23:00 de tu gráfico)")
+                 "23:00")
 
 
 def _caja_aviso_noche_caja(estado, ahora, cabecera, rango):
-    """Aviso 📏 de la caja 🌙 con la regla de la vela decisiva (2026-11-20)."""
-    _caja_avisar(estado, "caja", ahora, ahora, "🌙📏 USTEC -- caja de las 22:45 marcada",
-                 f"**{cabecera}** · la vela de las 22:45 mide **{rango:.0f} pts**\n"
-                 f"Desde la vela de la **01:45** espero la **vela decisiva**: que cierre fuera de la caja "
-                 f"por el lado de su color (verde por encima → BUY, roja por debajo → SELL) y mida "
-                 f"**{CAJA_DECISIVA_MULT * rango:.0f} pts** o más. Entrada al cierre de esa vela; "
-                 f"si no sale ninguna hasta las 05:00, esta noche no se opera.\n"
-                 f"🧭 **2.º factor (aparte):** la vela de la 01:45 marca el sentido por su color; si no convence, "
-                 f"te aviso cuando una vela de ese color cierre fuera de la caja por ese lado, o con una ruptura de estructura "
-                 f"(cierre por encima del último máximo o por debajo del último mínimo). Decides tú.",
+    """Aviso corto de la caja 🌙 (2026-12-06)."""
+    _caja_avisar(estado, "caja", ahora, ahora, f"🌙 Caja 22:45 · {cabecera}",
+                 f"{rango:.0f} pts · vela decisiva ≥ {CAJA_DECISIVA_MULT * rango:.0f} pts entre la 01:45 y las 05:00",
                  color=0x95A5A6)
 
 
@@ -3277,16 +3251,24 @@ def _caja_decidir_noche(estado, ahora, cabecera, caja, velas, t_vela):
         if d := _caja_decisiva(v, caja):
             estado["op"] = {"dir": d, "vela": v, "segunda": v["t"] != t_vela, "decisiva": True}
             return estado["op"]
-    if ventana:
-        _caja_avisar(estado, "espera", _caja_fin(ventana[0]), ahora, "🌙⏳ USTEC -- aún no hay vela decisiva",
-                     f"**{cabecera}** · caja de las 22:45: {rango:.0f} pts\n"
-                     f"➖ La vela de la 01:45 no cerró fuera de la caja con fuerza (por el lado de su color y "
-                     f"{CAJA_DECISIVA_MULT * rango:.0f} pts o más).\n"
-                     f"⏳ Sigo mirando cada vela hasta las 05:00 y te aviso en cuanto salga la decisiva.")
+    if ventana and ventana[0]["t"] == t_vela:
+        # Un solo aviso a las 02:00: la regla aun sin vela decisiva y lo que marca la 8.a vela (2.o factor).
+        v8 = ventana[0]
+        d8 = _caja_color(v8)
+        fuera = d8 and (v8["c"] > caja["h"] if d8 > 0 else v8["c"] < caja["l"])
+        factor = (f"2.º factor: la 8.ª vela marca {'BUY' if d8 > 0 else 'SELL'} y cierra fuera → aviso aparte" if fuera
+                  else f"2.º factor: la 8.ª vela marca {'BUY' if d8 > 0 else 'SELL'} → espero confirmación o ruptura"
+                  if d8 else "2.º factor: la 8.ª vela no marca sentido → espero una ruptura")
+        if _caja_noche8.get("op") is not None and _caja_noche8.get("caja_t") == estado.get("caja_t"):
+            factor = "2.º factor: ya avisado"
+        _caja_avisar(estado, "espera", _caja_fin(v8), ahora, "🌙⏳ 02:00 · aún sin vela decisiva", factor,
+                     color=0xD4A017)
     if ventana and _caja_fin(ventana[-1]) >= fin:
-        _caja_avisar(estado, "fin", fin, ahora, "🌙➖ USTEC -- esta noche no hay entrada",
-                     f"**{cabecera}** · ninguna vela entre la 01:45 y las 05:00 cerró fuera de la caja "
-                     f"con fuerza. **No se opera.**", color=0x95A5A6)
+        con_factor = _caja_noche8.get("op") is not None and _caja_noche8.get("caja_t") == estado.get("caja_t")
+        _caja_avisar(estado, "fin", fin, ahora, "🌙➖ Regla: sin entrada esta noche" if con_factor else
+                     "🌙➖ Sin entrada esta noche",
+                     "Ninguna vela decisiva entre la 01:45 y las 05:00"
+                     + (" · la del 2.º factor sigue su curso" if con_factor else ""), color=0x95A5A6)
     return None
 
 
@@ -3338,19 +3320,11 @@ def _caja_decidir_ocho(estado, ahora, cabecera, caja, velas, t_vela):
             d = 1 if sh is not None and v["c"] > sh else -1
             estado["op"] = {"dir": d, "vela": v, "v8": v8, "ocho": True, "bos": sh if d > 0 else sl}
             return estado["op"]
-    lado = "BUY" if d8 > 0 else "SELL" if d8 < 0 else "sin sentido"
-    _caja_avisar(estado, "espera", _caja_fin(v8), ahora, f"🌙🧭 USTEC -- 2.º factor: la 8.ª vela marca {lado}",
-                 f"**{cabecera}** · la vela de la 01:45 cerró "
-                 f"**{'verde' if d8 > 0 else 'roja' if d8 < 0 else 'igual que abrió'}** "
-                 f"({'por encima' if v8['c'] > caja['h'] else 'por debajo' if v8['c'] < caja['l'] else 'dentro'} de la caja).\n"
-                 + (f"⏳ Espero un cierre de confirmación (una vela {'verde por encima' if d8 > 0 else 'roja por debajo'} "
-                    f"de la caja) " if d8 else "⏳ Espero ")
-                 + "o una **ruptura de estructura** (cierre por encima del último máximo o por debajo del último "
-                   "mínimo), hasta las 05:00. Es el 2.º factor, aparte de la regla.", color=0x95A5A6)
+    # La espera del 2.o factor va dentro del aviso de las 02:00 de la regla (un solo mensaje).
+    estado["enviados"].add("espera")
     if _caja_fin(ventana[-1]) >= fin:
-        _caja_avisar(estado, "fin", fin, ahora, "🌙🧭 USTEC -- 2.º factor: sin confirmación",
-                     f"**{cabecera}** · hasta las 05:00 no hubo cierre de confirmación ni ruptura de estructura.",
-                     color=0x95A5A6)
+        _caja_avisar(estado, "fin", fin, ahora, "🌙🧭➖ 2.º factor sin entrada",
+                     "Ni confirmación ni ruptura entre la 01:45 y las 05:00", color=0x95A5A6)
     return None
 
 
@@ -3399,17 +3373,17 @@ def revisar_caja_noche(ahora=None):
         op = estado["op"]
         _caja_aviso_entrada(estado, ahora, "🌙", cabecera, op, "22:45", rango, "a las 15:00 de tu gráfico")
         limite = (op["vela"]["t"] + timedelta(days=1)).replace(hour=8, minute=0)
-        _caja_seguir(estado, ahora, "🌙", velas, op, limite, "Llegan las 15:00 de tu gráfico")
+        _caja_seguir(estado, ahora, "🌙", velas, op, limite, "15:00")
     if "fin" not in est8["enviados"] and _caja_decidir_ocho(est8, ahora, cabecera, caja, velas, t_vela):
         op8, op = est8["op"], estado["op"]
         if op is not None and op["vela"]["t"] == op8["vela"]["t"] and op["dir"] == op8["dir"]:
             est8["enviados"].update({"entrada", "fin"})  # misma vela y sentido: ya lo dice el aviso de la regla
             return
-        op8["regla"] = ("aún sin entrada" if op is None else
-                        f"esa dio {'BUY' if op['dir'] > 0 else 'SELL'} a las {_caja_hora_grafico(_caja_fin(op['vela']))}")
+        op8["regla"] = ("la regla aún no entró" if op is None else
+                        f"la regla dio {'BUY' if op['dir'] > 0 else 'SELL'} a las {_caja_hora_grafico(_caja_fin(op['vela']))}")
         _caja_aviso_entrada(est8, ahora, "🌙", cabecera, op8, "22:45", rango, "a las 15:00 de tu gráfico")
         limite = (op8["vela"]["t"] + timedelta(days=1)).replace(hour=8, minute=0)
-        _caja_seguir(est8, ahora, "🌙🧭", velas, op8, limite, "Llegan las 15:00 de tu gráfico")
+        _caja_seguir(est8, ahora, "🌙🧭", velas, op8, limite, "15:00")
 
 # ---------------------------------------------------------------------------
 # API de la app de iPhone (repo ustec-caja-ios, 2026-11-23): solo lectura, con token

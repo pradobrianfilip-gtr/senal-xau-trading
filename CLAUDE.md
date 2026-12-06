@@ -42,6 +42,14 @@ de consulta del estado.
 
 Formato: `AAAA-MM-DD — decisión — motivo`.
 
+- 2026-12-06 — **Avisos de las cajas cortos, con precio y "entra ya a mercado"**: título con lo esencial
+  ("📦🟢 BUY · 16:50", "🌙🔴 SELL · 04:15 · regla", "🌙🟢 BUY · 02:45 · 2.º factor"), una línea con el motivo,
+  "⚡ **Entra ya a mercado** · TP ±70 pts desde tu entrada (≈ €)" y "Ref. NQ: entrada → TP · sin stop · cierre
+  23:00/15:00". TP y cierre en una línea con los precios (`_precio`, formato 27.356,75). A las 02:00 un solo aviso de la
+  noche (regla sin vela decisiva + lo que marca la 8.ª vela); la espera del 2.º factor ya no sale aparte. Las reglas no
+  cambian. El usuario: "quiero algo más corto, óptimo y claro"; "añade el precio de entrada"; "prevalece entrar en el
+  momento siempre" (los precios son del NQ, solo referencia: se entra al momento y el TP se cuenta desde su
+  entrada) — decisión del usuario.
 - 2026-12-06 — **Las cajas conservan la memoria entre redeploys** (opción A: respaldo en Discord):
   `_guardar_estado_cajas` escribe en `cajas_estado.json` (`ARCHIVO_ESTADO_CAJAS`) el estado de 📦, 🌙 y 2.º factor
   (caja, avisos ya mandados, operación abierta y resultado) y los últimos 100 avisos de la app; cada vez que cambia
@@ -628,6 +636,7 @@ permiso **Fijar mensajes** (respaldo).
 
 ## Historial de cambios
 
+- 2026-12-06 — Avisos de las cajas cortos, con precio de referencia del NQ y "entra ya a mercado".
 - 2026-12-06 — Cajas: memoria entre redeploys (`cajas_estado.json` en el respaldo de Discord).
 - 2026-12-03 — cTrader apagado (`CTRADER_ACTIVO = False`): las cajas vuelven al NQ de Yahoo, sin aviso.
 - 2026-12-03 — `!USTEC` sin la prueba 2.0 (solo el total de la prueba 1).

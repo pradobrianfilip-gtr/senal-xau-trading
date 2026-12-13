@@ -1,0 +1,24 @@
+# Secretos y credenciales: nunca al repositorio
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+credentials*.json
+*credenciales*
+secrets*.json
+service-account*.json
+
+# Python
+__pycache__/
+*.pyc
+
+# Estado local del bot (va al respaldo de Discord, no al repo)
+historial_senales.csv
+senales_abiertas.json
+*.tmp
+historial_nasdaq.csv
+historial_nasdaq_r1.csv
+nasdaq_estado.json
+cajas_estado.json

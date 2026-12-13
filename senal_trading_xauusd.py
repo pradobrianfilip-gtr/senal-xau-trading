@@ -151,12 +151,41 @@ from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 # ---------------------------------------------------------------------------
+# SECRETOS (2026-12-13): todas las claves se leen SOLO de variables de entorno (Northflank / Render).
+# Para probar en local, copia .env.example a .env y rellenalo: _cargar_env_local() lo lee al arrancar
+# sin pisar las variables que ya existan. .env esta en .gitignore: nunca se sube al repositorio.
+# ---------------------------------------------------------------------------
+
+def _cargar_env_local(ruta=".env"):
+    try:
+        with open(ruta, encoding="utf-8") as f:
+            for linea in f:
+                linea = linea.strip()
+                if not linea or linea.startswith("#") or "=" not in linea:
+                    continue
+                nombre, valor = linea.split("=", 1)
+                nombre, valor = nombre.strip(), valor.strip().strip('"').strip("'")
+                if nombre and nombre not in os.environ:
+                    os.environ[nombre] = valor
+    except FileNotFoundError:
+        pass
+
+
+_cargar_env_local()
+
+
+def _clave(valor):
+    """True si la clave esta configurada (no vacia ni con el texto de ejemplo de antes)."""
+    return bool(valor) and not valor.startswith("PON_AQUI")
+
+
+# ---------------------------------------------------------------------------
 # CONFIGURACION
 # ---------------------------------------------------------------------------
 
 DISCORD_BOT_TOKEN = os.environ.get("DISCORD_BOT_TOKEN", "")
 DISCORD_CHANNEL_ID = int(os.environ.get("DISCORD_CHANNEL_ID", "0") or "0")
-TWELVE_DATA_API_KEY = os.environ.get("TWELVE_DATA_API_KEY", "PON_AQUI_TU_API_KEY")
+TWELVE_DATA_API_KEY = os.environ.get("TWELVE_DATA_API_KEY", "")
 
 # Fuente de respaldo, opcional: si Twelve Data falla (ej. se agotan las 800
 # consultas del dia), el bot intenta con Alpha Vantage antes de rendirse.
@@ -172,8 +201,8 @@ TWELVE_DATA_BACKUP_API_KEY = os.environ.get("TWELVE_DATA_BACKUP_API_KEY", "")
 # Alpaca (cuenta de bróker, puede ser de paper trading/demo): necesaria para
 # la correlacion con el dolar (UUP), el oro via ETF (GLD) y la liquidez del
 # SPY. Gratis en https://alpaca.markets/
-ALPACA_API_KEY = os.environ.get("ALPACA_API_KEY", "PON_AQUI_TU_API_KEY")
-ALPACA_SECRET_KEY = os.environ.get("ALPACA_SECRET_KEY", "PON_AQUI_TU_SECRET_KEY")
+ALPACA_API_KEY = os.environ.get("ALPACA_API_KEY", "")
+ALPACA_SECRET_KEY = os.environ.get("ALPACA_SECRET_KEY", "")
 
 TWELVE_DATA_URL = "https://api.twelvedata.com/time_series"
 ALPHA_VANTAGE_URL = "https://www.alphavantage.co/query"
@@ -714,7 +743,7 @@ def revisar_dolar_maximo_semanal():
     nada."""
     if en_pausa_fin_de_semana():
         return
-    if "PON_AQUI" in ALPACA_API_KEY:
+    if not (_clave(ALPACA_API_KEY) and _clave(ALPACA_SECRET_KEY)):
         return
     try:
         datos = _obtener_dolar_datos()
@@ -757,7 +786,7 @@ def revisar_dolar_maximo_semanal():
 # --- Correlacion via Alpaca: oro via ETF (GLD), como segunda fuente ---
 
 def _obtener_gld_alpaca():
-    if "PON_AQUI" in ALPACA_API_KEY:
+    if not (_clave(ALPACA_API_KEY) and _clave(ALPACA_SECRET_KEY)):
         return None, None
     try:
         headers = {"APCA-API-KEY-ID": ALPACA_API_KEY, "APCA-API-SECRET-KEY": ALPACA_SECRET_KEY}
@@ -819,7 +848,7 @@ def revisar_liquidez_spy():
     en el mercado en general. Requiere ALPACA_API_KEY/ALPACA_SECRET_KEY."""
     if en_pausa_fin_de_semana():
         return
-    if "PON_AQUI" in ALPACA_API_KEY:
+    if not (_clave(ALPACA_API_KEY) and _clave(ALPACA_SECRET_KEY)):
         return
     # Fuera de la sesion regular de EEUU el minuteBar/latestQuote del SPY son
     # viejos o de pre/post-market (spreads anchos, volumen casi nulo): eso
@@ -4981,4 +5010,10 @@ if __name__ == "__main__":
     _cargar_senales_abiertas()
     _cargar_estado_nasdaq()
     threading.Thread(target=iniciar_servidor_web, daemon=True).start()
+    faltan = [n for n, v in (("DISCORD_BOT_TOKEN", DISCORD_BOT_TOKEN), ("DISCORD_CHANNEL_ID", DISCORD_CHANNEL_ID),
+                                ("TWELVE_DATA_API_KEY", TWELVE_DATA_API_KEY)) if not v]
+    if "DISCORD_BOT_TOKEN" in faltan or "DISCORD_CHANNEL_ID" in faltan:
+        raise SystemExit(f"Faltan variables de entorno obligatorias: {', '.join(faltan)} (ver .env.example).")
+    if faltan:
+        print(f"AVISO: falta {', '.join(faltan)}; las funciones que la usan no tendran datos.")
     client.run(DISCORD_BOT_TOKEN)

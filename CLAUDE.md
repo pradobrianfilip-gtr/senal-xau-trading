@@ -42,6 +42,14 @@ de consulta del estado.
 
 Formato: `AAAA-MM-DD — decisión — motivo`.
 
+- 2026-12-13 — **Secretos solo en variables de entorno** (tarea de seguridad del usuario): revisados los archivos y
+  todo el historial de git sin mostrar valores; no hay claves reales en el repositorio (los valores por defecto de
+  `TWELVE_DATA_API_KEY`, `ALPACA_*` eran textos de ejemplo "PON_AQUI…").
+  Ahora no tienen valor por defecto (vacío) y `_clave()` dice si están configuradas; al arrancar, si faltan
+  `DISCORD_BOT_TOKEN` o `DISCORD_CHANNEL_ID` el bot se para con un mensaje que solo da los nombres. Para pruebas en local,
+  `.env` (copia de `.env.example`, solo nombres) se carga con `_cargar_env_local()` sin pisar las variables de
+  Northflank. `.gitignore` y `.dockerignore` excluyen `.env`, credenciales y `__pycache__/` (que dejó de versionarse)
+  — decisión del usuario.
 - 2026-12-06 — **Avisos de las cajas cortos, con precio y "entra ya a mercado"**: título con lo esencial
   ("📦🟢 BUY · 16:50", "🌙🔴 SELL · 04:15 · regla", "🌙🟢 BUY · 02:45 · 2.º factor"), una línea con el motivo,
   "⚡ **Entra ya a mercado** · TP ±70 pts desde tu entrada (≈ €)" y "Ref. NQ: entrada → TP · sin stop · cierre
@@ -636,6 +644,7 @@ permiso **Fijar mensajes** (respaldo).
 
 ## Historial de cambios
 
+- 2026-12-13 — Seguridad: claves solo por variables de entorno, `.env.example`, `.gitignore`/`.dockerignore` y `__pycache__/` fuera del repo.
 - 2026-12-06 — Avisos de las cajas cortos, con precio de referencia del NQ y "entra ya a mercado".
 - 2026-12-06 — Cajas: memoria entre redeploys (`cajas_estado.json` en el respaldo de Discord).
 - 2026-12-03 — cTrader apagado (`CTRADER_ACTIVO = False`): las cajas vuelven al NQ de Yahoo, sin aviso.

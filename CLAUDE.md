@@ -42,6 +42,11 @@ de consulta del estado.
 
 Formato: `AAAA-MM-DD — decisión — motivo`.
 
+- 2026-12-28 — **Botón 📦 Caja** junto a 📊 Estadísticas y 📈 USTEC (`generar_estadistica_caja`): la regla de la caja
+  (sin stop, TP 70, últimos 60 días del NQ, misma simulación que `!caja_test`, sin el 2.º factor) por 📦 tarde, 🌙
+  noche y total: operaciones, ganadoras, en pérdida (ganadora = cierra en positivo), % de acierto y € (con el lote de
+  `_caja_lote`) y puntos. Sale en el mensaje de botones que manda el bot al arrancar (tras el redeploy) — decisión del
+  usuario ("lo mismo del botón de estadística con el de la caja").
 - 2026-12-28 — **`!caja_test` en un solo mensaje** (`generar_reporte_caja`): título con el periodo, resumen por caja
   (📦/🌙: operaciones, ✅ TP, ⏹️ cierres sin TP, puntos y €) y total; una fila por semana de lunes a viernes (✅ / ⏹️ /
   ➖ sin entrada / ⏳ abierta); la lista de los cierres sin TP (día, BUY/SELL, hora, puntos) y "👤 Tú" (días con señal,
@@ -639,7 +644,7 @@ respaldo de Discord):
 | `CTRADER_REFRESH_TOKEN` | Guardado para renovar el token a mano (el bot no lo usa) | No |
 | `CTRADER_CUENTA` / `CTRADER_SIMBOLO` | Cuenta (login) y símbolo de cTrader si no son los de por defecto (primera demo, USTEC) | No |
 
-El bot necesita el intent **Message Content** (para `!stats`, `!USTEC`, `!caja_test` y `!ctrader_test`; los botones 📊 y 📈 funcionan sin él) y el
+El bot necesita el intent **Message Content** (para `!stats`, `!USTEC`, `!caja_test` y `!ctrader_test`; los botones 📊, 📈 y 📦 funcionan sin él) y el
 permiso **Fijar mensajes** (respaldo).
 
 ## Despliegue (Northflank)
@@ -650,6 +655,7 @@ permiso **Fijar mensajes** (respaldo).
 
 ## Historial de cambios
 
+- 2026-12-28 — Botón 📦 Caja: operaciones, ganadoras, en pérdida, acierto y € de la regla de la caja.
 - 2026-12-28 — `!caja_test` en un solo mensaje: resumen, semana a semana, cierres sin TP y tu comparación (sin las columnas de stop).
 - 2026-12-13 — Seguridad: claves solo por variables de entorno, `.env.example`, `.gitignore`/`.dockerignore` y `__pycache__/` fuera del repo.
 - 2026-12-06 — Avisos de las cajas cortos, con precio de referencia del NQ y "entra ya a mercado".

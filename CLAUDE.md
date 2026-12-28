@@ -42,6 +42,12 @@ de consulta del estado.
 
 Formato: `AAAA-MM-DD — decisión — motivo`.
 
+- 2026-12-28 — **`!caja_test` en un solo mensaje** (`generar_reporte_caja`): título con el periodo, resumen por caja
+  (📦/🌙: operaciones, ✅ TP, ⏹️ cierres sin TP, puntos y €) y total; una fila por semana de lunes a viernes (✅ / ⏹️ /
+  ➖ sin entrada / ⏳ abierta); la lista de los cierres sin TP (día, BUY/SELL, hora, puntos) y "👤 Tú" (días con señal,
+  en la misma dirección, distintos y días sin señal del bot). Ya no compara con stop (`CAJA_STOPS = ("sin stop",)`) ni
+  muestra el rango de cada caja ni la hora de los días con TP. Sigue sin incluir el 2.º factor. Los avisos en vivo no
+  cambian (el usuario: "déjalo como está de momento") — decisión del usuario ("muéstrame cómo se vería… sí").
 - 2026-12-13 — **Secretos solo en variables de entorno** (tarea de seguridad del usuario): revisados los archivos y
   todo el historial de git sin mostrar valores; no hay claves reales en el repositorio (los valores por defecto de
   `TWELVE_DATA_API_KEY`, `ALPACA_*` eran textos de ejemplo "PON_AQUI…").
@@ -581,7 +587,7 @@ Caja USTEC (`!caja_test`, sin avisos): `_velas_nq_yahoo()` (NQ=F, M15, 60 días,
 cerradas) → `caja_simular()` (cajas 📦 08:00 NY con la vela de las 09:30 NY y 🌙 15:45 NY
 con la vela de las 18:45 NY (01:45 de su gráfico, desde el 18/11), `_caja_noche_vela`, misma ruptura `_caja_ruptura`: cierra fuera y mide el doble que la vela de la caja, o si no, dentro de la
 vela siguiente la primera M5 que cierra fuera (`_caja_sale_m5`); salida con
-`_caja_salida`: TP 70 pts y tres variantes a comparar — sin stop (la regla), 0,2 % y otro lado de la caja —; si una vela M15 toca stop y TP se mira dentro con velas M5 de Yahoo y, si no se sabe,
+`_caja_salida`: TP 70 pts, sin stop (desde el 28/12 ya no compara con el de 0,2 % ni el del otro lado de la caja); si una vela M15 toca stop y TP se mira dentro con velas M5 de Yahoo y, si no se sabe,
 stop; cierre forzado a las 16:00 NY o a las 08:00 NY del día siguiente) → `generar_reporte_caja()` compara cada día con `operaciones_ustec.csv`
 (misma dirección o no; la noche cuenta el día de trading siguiente a la caja) y lista también los
 días que el usuario operó sin señal del bot. Primer `!caja_test` en vivo el 15/11: Yahoo responde desde
@@ -644,6 +650,7 @@ permiso **Fijar mensajes** (respaldo).
 
 ## Historial de cambios
 
+- 2026-12-28 — `!caja_test` en un solo mensaje: resumen, semana a semana, cierres sin TP y tu comparación (sin las columnas de stop).
 - 2026-12-13 — Seguridad: claves solo por variables de entorno, `.env.example`, `.gitignore`/`.dockerignore` y `__pycache__/` fuera del repo.
 - 2026-12-06 — Avisos de las cajas cortos, con precio de referencia del NQ y "entra ya a mercado".
 - 2026-12-06 — Cajas: memoria entre redeploys (`cajas_estado.json` en el respaldo de Discord).

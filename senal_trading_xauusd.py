@@ -2417,7 +2417,7 @@ _caja_lote_cache = {"t": None, "lote": CAJA_LOTE_INICIAL, "saldo": CAJA_CUENTA_I
 CAJA_EUR_PUNTO_LOTE = 0.89  # USTEC en la cuenta del usuario: ~0,89 € por punto y lote
 CAJA_HORAS_GRAFICO_SOBRE_NY = 7
 CAJA_CON_STOP = False  # decision del usuario (2026-11-17): sin stop; sale en el TP o en el cierre forzado
-CAJA_STOPS = ("sin stop", "0,2 %", "caja")  # el primero es el de la regla; los otros, para comparar
+CAJA_STOPS = ("sin stop",)  # la regla (2026-12-28: !caja_test ya no compara con stop, decision del usuario)
 
 
 # ---------------------------------------------------------------------------
@@ -2827,8 +2827,15 @@ def _trozos(lineas, maximo=3900):
         yield trozo
 
 
+def _dia_mes(fecha):
+    """'2026-11-25' -> '25/11'."""
+    return f"{fecha[8:10]}/{fecha[5:7]}"
+
+
 def generar_reporte_caja():
-    """Embeds del comando !caja_test: la regla simulada contra las operaciones reales."""
+    """Embed del comando !caja_test (2026-12-28, un solo mensaje): resumen de la regla (sin stop,
+    TP 70) simulada con el NQ, una fila por semana (lun -> vie), los cierres sin TP y la comparacion
+    con las operaciones del usuario."""
     try:
         velas = _velas_caja()
     except Exception as e:
@@ -2859,73 +2866,74 @@ def generar_reporte_caja():
         d["eur"] += _num(fila.get("eur"), 0.0)
 
     iconos = {"apertura": "📦", "noche": "🌙"}
-    lineas, cerradas, coinciden, contrarias, comparadas = [], [], 0, 0, set()
+    inicio = _fecha_grafico(velas[0]["t"])
+    fin = _fecha_grafico(velas[-1]["t"])
+    por_dia, sin_tp, coinciden, distintas, comparadas = {}, [], 0, [], set()
     for op in ops:
-        lado = "COMPRA" if op["dir"] > 0 else "VENTA"
         fecha = _fecha_registro(op)
         if "puntos" not in op:
-            resultado = "abierta"
+            marca = "⏳"
+        elif op["motivo"] == "TP":
+            marca = "✅"
         else:
-            cerradas.append(op)
-            resultado = " · ".join(
-                f"{nombre}: {({'TP': '✅', 'SL': '❌'}.get(r['motivo'], '⏹️'))} {r['puntos']:+.0f}"
-                for nombre, r in op["res"].items())
+            marca = "⏹️"
+            sin_tp.append((fecha, op))
+        por_dia[(fecha, op["estrategia"])] = marca
         tuya = tuyas.get((fecha, op["estrategia"]))
         if tuya:
             comparadas.add((fecha, op["estrategia"]))
-            igual = ("compra" if op["dir"] > 0 else "venta") in tuya["lados"]
-            coinciden += igual
-            contrarias += not igual
-            tu_txt = f"tú: {'/'.join(sorted(tuya['lados']))} {_eur(tuya['eur'])} {'✔' if igual else '✖'}"
-        else:
-            tu_txt = "tú: no operaste"
-        hora = _caja_hora_grafico(op["fin"])
-        lineas.append(f"{iconos[op['estrategia']]} **{_fecha_corta(fecha)}** {lado} a las {hora} "
-                      f"(caja {_miles(op['caja_l'])}–{_miles(op['caja_h'])}) → {resultado} · {tu_txt}")
-    sin_senal = sorted(k for k in tuyas if k not in comparadas and k[0] >= _fecha_grafico(velas[0]["t"]))
-    for fecha, estrategia in sin_senal:
-        tuya = tuyas[(fecha, estrategia)]
-        lineas.append(f"{iconos.get(estrategia, estrategia)} **{_fecha_corta(fecha)}** ➖ sin señal del bot · "
-                      f"tú: {'/'.join(sorted(tuya['lados']))} {_eur(tuya['eur'])}")
-    lineas.sort(key=lambda x: (_orden_fecha(x), x))
+            if ("compra" if op["dir"] > 0 else "venta") in tuya["lados"]:
+                coinciden += 1
+            else:
+                distintas.append(f"{iconos[op['estrategia']]} {_dia_mes(fecha)}")
+    # la noche del primer dia es de una caja anterior a los datos: no cuenta
+    sin_senal = sorted(k for k in tuyas if k not in comparadas and inicio <= k[0] <= fin
+                       and not (k[1] == "noche" and k[0] == inicio))
 
-    resumen = [f"TP {CAJA_TP_PUNTOS} pts; € con {_lote_txt(_caja_lote()[0])} lotes. **Sin stop** (la regla: "
-               "sale en el TP o en el cierre forzado) y, para comparar, con stop de **0,2 %** y al otro lado de la "
-               "**caja**."]
+    lineas = []
+    total_ops = total_tp = 0
+    total_pts = 0.0
     for estrategia in ("apertura", "noche"):
-        grupo = [o for o in cerradas if o["estrategia"] == estrategia]
-        if not grupo:
-            resumen.append(f"{iconos[estrategia]} sin operaciones")
-            continue
-        resumen.append(f"{iconos[estrategia]} **{len(grupo)} operaciones**")
-        for nombre in CAJA_STOPS:
-            res = [o["res"][nombre] for o in grupo if nombre in o["res"]]
-            if not res:
-                continue
-            g = sum(r["puntos"] > 0 for r in res)
-            pts = sum(r["puntos"] for r in res)
-            riesgo = [r["riesgo"] for r in res if r["riesgo"]]
-            resumen.append(
-                f"  {nombre}" + (f" (≈{sum(riesgo) / len(riesgo):.0f} pts)" if riesgo else "") + ": "
-                f"TP {sum(r['motivo'] == 'TP' for r in res)} · SL {sum(r['motivo'] == 'SL' for r in res)} · "
-                f"cierre {sum(r['motivo'] == 'CIERRE' for r in res)} · acierto {g / len(res) * 100:.0f} % · "
-                f"{pts:+.0f} pts ≈ **{_caja_eur(pts)}**")
-    resumen += [
-        "",
-        f"**Comparado con tus operaciones:** {coinciden} días en la misma dirección, {contrarias} en la "
-        f"contraria; {len(sin_senal)} días que operaste sin señal del bot"
-        + (f" ({', '.join(iconos.get(e, e) + _fecha_corta(f) for f, e in sin_senal)})" if sin_senal else "")
-        + ".",
-        f"_Datos: futuro NQ (Yahoo Finance) del {_fecha_corta(_fecha_grafico(velas[0]['t']))} al "
-        f"{_fecha_corta(_fecha_grafico(velas[-1]['t']))}. Sus puntos son casi los de USTEC, pero sin spread._",
-    ]
-    titulo = "📦🌙 Caja USTEC -- prueba de la regla (sin avisos)"
-    embeds = [discord.Embed(title=titulo, description="\n".join(resumen), color=COLOR_USTEC)]
-    for trozo in _trozos(lineas or ["Ninguna señal en el periodo."]):
-        embeds.append(discord.Embed(title=f"{titulo} -- detalle", description="\n".join(trozo),
-                                    color=COLOR_USTEC))
-    embeds[-1].set_footer(text=f"Hora Madrid: {hora_madrid()}")
-    return embeds
+        grupo = [o for o in ops if o["estrategia"] == estrategia and "puntos" in o]
+        abiertas = sum(1 for o in ops if o["estrategia"] == estrategia and "puntos" not in o)
+        tp = sum(o["motivo"] == "TP" for o in grupo)
+        pts = sum(o["puntos"] for o in grupo)
+        total_ops, total_tp, total_pts = total_ops + len(grupo), total_tp + tp, total_pts + pts
+        lineas.append(f"{iconos[estrategia]} **{len(grupo)} ops** · ✅ {tp} · ⏹️ {len(grupo) - tp} · "
+                      f"**{pts:+.0f} pts** (≈ {_caja_eur(pts)})" + (f" · ⏳ {abiertas} abierta" if abiertas else ""))
+    if total_ops:
+        lineas.append(f"**Total {total_ops} · {total_tp / total_ops * 100:.0f} % · {total_pts:+.0f} pts "
+                      f"(≈ {_caja_eur(total_pts)})**")
+
+    lineas += ["", "**Semana a semana** (lun → vie)"]
+    lunes = date.fromisoformat(inicio)
+    lunes -= timedelta(days=lunes.weekday())
+    ultimo = date.fromisoformat(fin)
+    while lunes <= ultimo:
+        dias = [(lunes + timedelta(days=k)).isoformat() for k in range(5)]
+        fila = " · ".join(f"{iconos[e]} " + "".join(por_dia.get((dia, e), "➖") for dia in dias)
+                          for e in ("apertura", "noche"))
+        lineas.append(f"`{_dia_mes(dias[0])}` {fila}")
+        lunes += timedelta(days=7)
+
+    if sin_tp:
+        lineas += ["", "**⏹️ Cierres sin TP**"]
+        lineas.append(" · ".join(
+            f"{iconos[o['estrategia']]} {_dia_mes(f)} {'BUY' if o['dir'] > 0 else 'SELL'} "
+            f"{_caja_hora_grafico(o['fin'])} {o['puntos']:+,.0f}".replace(",", ".").replace("-", "−")
+            for f, o in sorted(sin_tp, key=lambda x: x[0])))
+
+    lineas += ["", "**👤 Tú**",
+               f"{len(comparadas)} días con señal · {coinciden} en la misma dirección"
+               + (f" · distinta: {', '.join(distintas)}" if distintas else "")]
+    if sin_senal:
+        lineas.append("Sin señal del bot: " + " · ".join(f"{iconos.get(e, e)} {_dia_mes(f)}" for f, e in sin_senal))
+
+    embed = discord.Embed(title=f"📦🌙 Caja USTEC — {_dia_mes(inicio)} a {_dia_mes(fin)} (sin stop, TP {CAJA_TP_PUNTOS})",
+                          description="\n".join(lineas)[:4096], color=COLOR_USTEC)
+    embed.set_footer(text=f"✅ TP · ⏹️ cierre sin TP · ➖ sin entrada · NQ de Yahoo, € con "
+                          f"{_lote_txt(_caja_lote()[0])} lotes · Hora Madrid: {hora_madrid()}")
+    return [embed]
 
 
 # ---------------------------------------------------------------------------

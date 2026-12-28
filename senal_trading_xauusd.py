@@ -2832,20 +2832,18 @@ def _dia_mes(fecha):
     return f"{fecha[8:10]}/{fecha[5:7]}"
 
 
-def generar_reporte_caja():
-    """Embed del comando !caja_test (2026-12-28, un solo mensaje): resumen de la regla (sin stop,
-    TP 70) simulada con el NQ, una fila por semana (lun -> vie), los cierres sin TP y la comparacion
-    con las operaciones del usuario."""
+def _caja_simular_periodo():
+    """(velas, ops) de la regla de la caja con los ultimos 60 dias del NQ; si no hay datos, un embed de error."""
     try:
         velas = _velas_caja()
     except Exception as e:
-        return [discord.Embed(title="📦🌙 Caja USTEC -- sin datos",
+        return discord.Embed(title="📦🌙 Caja USTEC -- sin datos",
                               description=f"No se pudieron descargar las velas del futuro NQ de Yahoo "
-                                          f"Finance: {_sin_secretos(e)}", color=0xE24B4A)]
+                                          f"Finance: {_sin_secretos(e)}", color=0xE24B4A)
     if len(velas) < 200:
-        return [discord.Embed(title="📦🌙 Caja USTEC -- sin datos",
+        return discord.Embed(title="📦🌙 Caja USTEC -- sin datos",
                               description=f"Yahoo Finance solo devolvio {len(velas)} velas M15 del NQ.",
-                              color=0xE24B4A)]
+                              color=0xE24B4A)
     m5 = {}
     try:
         for sub in _velas_caja(minutos=5):
@@ -2853,7 +2851,50 @@ def generar_reporte_caja():
             m5.setdefault(inicio, []).append(sub)
     except Exception as e:
         print(f"!caja_test: sin velas M5 ({_sin_secretos(e)}); los empates stop/TP cuentan como stop.")
-    ops = caja_simular(velas, m5)
+    return velas, caja_simular(velas, m5)
+
+
+def generar_estadistica_caja():
+    """Embed del boton 📦 Caja (2026-12-28): operaciones, ganadoras, en perdida, acierto y dinero
+    de la regla (sin stop, TP 70) en los ultimos 60 dias, por caja y en total."""
+    datos = _caja_simular_periodo()
+    if isinstance(datos, discord.Embed):
+        return datos
+    velas, ops = datos
+    cerradas = [o for o in ops if "puntos" in o]
+    abiertas = len(ops) - len(cerradas)
+    lineas = []
+    for nombre, icono, grupo in (("Tarde", "📦", [o for o in cerradas if o["estrategia"] == "apertura"]),
+                                 ("Noche", "🌙", [o for o in cerradas if o["estrategia"] == "noche"]),
+                                 ("Total", "📊", cerradas)):
+        if not grupo:
+            lineas += [f"{icono} **{nombre}**: sin operaciones", ""]
+            continue
+        g = sum(o["puntos"] > 0 for o in grupo)
+        pts = sum(o["puntos"] for o in grupo)
+        lineas += [f"{icono} **{nombre}**",
+                   f"{len(grupo)} operaciones · ✅ {g} ganadoras · ❌ {len(grupo) - g} en pérdida",
+                   f"Acierto **{g / len(grupo) * 100:.0f} %** · **{_caja_eur(pts)}** "
+                   f"({f'{pts:+,.0f}'.replace(',', '.')} pts)", ""]
+    if abiertas:
+        lineas.append(f"⏳ {abiertas} abierta (no cuenta todavía)")
+    embed = discord.Embed(
+        title=f"📦🌙 Caja USTEC — estadística ({_dia_mes(_fecha_grafico(velas[0]['t']))} a "
+              f"{_dia_mes(_fecha_grafico(velas[-1]['t']))})",
+        description="\n".join(lineas).strip(), color=COLOR_USTEC)
+    embed.set_footer(text=f"Regla sin stop, TP {CAJA_TP_PUNTOS} pts · NQ de Yahoo · € con {_lote_txt(_caja_lote()[0])} "
+                          f"lotes · detalle: !caja_test · Hora Madrid: {hora_madrid()}")
+    return embed
+
+
+def generar_reporte_caja():
+    """Embed del comando !caja_test (2026-12-28, un solo mensaje): resumen de la regla (sin stop,
+    TP 70) simulada con el NQ, una fila por semana (lun -> vie), los cierres sin TP y la comparacion
+    con las operaciones del usuario."""
+    datos = _caja_simular_periodo()
+    if isinstance(datos, discord.Embed):
+        return [datos]
+    velas, ops = datos
     try:
         filas, _ = _leer_operaciones_ustec()
     except Exception:
@@ -4667,6 +4708,14 @@ class VistaMonitor(discord.ui.View):
     async def boton_ustec(self, interaction: discord.Interaction, button: discord.ui.Button):
         await interaction.response.defer(thinking=True)
         embed = await asyncio.to_thread(generar_reporte_ustec)
+        await interaction.followup.send(embed=embed)
+
+    # Estadistica de la caja (2026-12-28): operaciones, ganadoras, en perdida, acierto y €.
+    @discord.ui.button(label="Caja", style=discord.ButtonStyle.secondary,
+                        emoji="📦", custom_id="estadisticas_caja")
+    async def boton_caja(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.defer(thinking=True)
+        embed = await asyncio.to_thread(generar_estadistica_caja)
         await interaction.followup.send(embed=embed)
 
 

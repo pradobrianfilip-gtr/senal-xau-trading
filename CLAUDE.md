@@ -42,6 +42,16 @@ de consulta del estado.
 
 Formato: `AAAA-MM-DD — decisión — motivo`.
 
+- 2026-12-30 — **Caja 📦: aviso de factores a las 17:15 de su gráfico** (`revisar_caja_factores`, `_caja_factores`,
+  `CAJA_FACTORES_ACTIVO = True`): al cerrar la **9.ª vela** (la de las 17:00, contando la de la caja de las 15:00 como la
+  1.ª) sale "📦🔴/🟢 SELL/BUY · 17:15 · vela 9" con el sentido de su **color** (el factor que manda) y la línea
+  "🔴 9.ª · 🟢 16:30 · 🟢 ruptura → manda la 9.ª / todo a favor / a favor / solo la 9.ª" (16:30 = cierra fuera y mide el
+  doble; ruptura = la mayor vela de 15:15 a 16:45 que cierra fuera de la caja y mide al menos lo que la caja; ➖ = no
+  marca) y "Decides tú · TP 70 pts desde tu entrada". Sale todos los días laborables, haya o no entrada a las 16:45, y
+  no lleva seguimiento de TP. **La entrada de las 16:45 no cambia.** Motivo: el 28/12 y el 29/12 la 9.ª marcó el
+  sentido bueno contra la vela de las 16:30. 48 días del NQ (entrada a las 17:15, TP 70, cierre 23:00): color de la
+  9.ª 77 % TP y +266 pts; 16:30 77 % y −1.113; mayor ruptura 78 % y −724; "vuelve y cruza la caja" 6 días, 50 %;
+  que coincidan los factores no mejora — decisión del usuario (prioridades: 9.ª > 16:30 > ruptura; versión corta).
 - 2026-12-28 — **Botón 📦 Caja** junto a 📊 Estadísticas y 📈 USTEC (`generar_estadistica_caja`): la regla de la caja
   (sin stop, TP 70, últimos 60 días del NQ, misma simulación que `!caja_test`, sin el 2.º factor) por 📦 tarde, 🌙
   noche y total: operaciones, ganadoras, en pérdida (ganadora = cierra en positivo), % de acierto y € (con el lote de
@@ -600,7 +610,7 @@ Northflank y la caja del 13/11 cuadra con su gráfico (42 pts frente a ~40; prec
 Ese día la vela de las 16:45 subió ~88 pts por encima de la entrada antes de caer ~130: con el stop de 0,2 %
 (~56 pts) el resultado depende del orden dentro de la vela; por eso se añadieron las M5 y los otros dos stops.
 
-Avisos en vivo de las cajas: `revisar_caja_periodicamente` (cada minuto) → `revisar_caja_apertura()`
+Avisos en vivo de las cajas: `revisar_caja_periodicamente` (cada minuto) → `revisar_caja_factores()` (17:15 de su gráfico, de 10:15 a 10:40 NY hasta que llega la vela de las 10:00 NY) y `revisar_caja_apertura()`
 (pide velas al NQ de 09:45 a 10:05 NY y luego cada 5 min si hay operación) y `revisar_caja_noche()` (a las 16:00 NY
 para la caja y a las 19:00 NY para la vela de la 01:45 de su gráfico, `_caja_noche_vela`, y cada 5 min con operación); comparten
 `_caja_decidir` (1.ª vela con el doble o, si no, aviso de espera y entrada con la primera M5 de la 2.ª vela que sale de la caja; la 🌙 va aparte con `_caja_decidir_noche`: primera vela decisiva de la 01:45 a las 05:00, revisada justo tras cerrar cada M15), `_caja_aviso_entrada` y `_caja_seguir`; estado en memoria (`_caja_vivo`, `_caja_noche`) y, tras un reinicio, no manda avisos de velas cerradas hace más de 20 min
@@ -655,6 +665,7 @@ permiso **Fijar mensajes** (respaldo).
 
 ## Historial de cambios
 
+- 2026-12-30 — Caja 📦: aviso de factores a las 17:15 (color de la 9.ª vela, 16:30 y mayor ruptura).
 - 2026-12-28 — Botón 📦 Caja: operaciones, ganadoras, en pérdida, acierto y € de la regla de la caja.
 - 2026-12-28 — `!caja_test` en un solo mensaje: resumen, semana a semana, cierres sin TP y tu comparación (sin las columnas de stop).
 - 2026-12-13 — Seguridad: claves solo por variables de entorno, `.env.example`, `.gitignore`/`.dockerignore` y `__pycache__/` fuera del repo.

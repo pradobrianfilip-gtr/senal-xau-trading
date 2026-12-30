@@ -3310,6 +3310,70 @@ def revisar_caja_apertura(ahora=None):
                  "23:00")
 
 
+# Aviso de factores de las 17:15 de su grafico (2026-12-30, decision del usuario): al cerrar la 9.a vela
+# (la de las 17:00 = 10:00 NY, contando la de la caja como la 1.a) sale un aviso aparte con el sentido que
+# marca su COLOR (el factor que manda) y los otros dos factores: la vela de las 16:30 (fuera de la caja y
+# el doble) y la mayor vela que rompio la caja antes de las 17:00 (y mide al menos lo que la caja). Solo
+# informa: la entrada de las 16:45 no cambia y no se sigue un TP aparte. Sale todos los dias laborables.
+CAJA_FACTORES_ACTIVO = True
+
+
+def _caja_factores(velas_dia):
+    """(sentido de la 9.a por su color, vela de las 16:30, mayor ruptura, vela 9) con las velas M15 de un dia
+    en hora NY; cada factor es +1 (BUY), -1 (SELL) o 0 (no marca). None si faltan velas."""
+    por_minuto = {v["t"].hour * 60 + v["t"].minute: v for v in velas_dia}
+    caja_v, v7, v9 = por_minuto.get(8 * 60), por_minuto.get(9 * 60 + 30), por_minuto.get(10 * 60)
+    if not (caja_v and v7 and v9):
+        return None
+    alto, bajo = caja_v["h"], caja_v["l"]
+    rango = alto - bajo
+
+    def lado(v):
+        return 1 if v["c"] > alto else (-1 if v["c"] < bajo else 0)
+
+    f9 = 1 if v9["c"] > v9["o"] else -1
+    f1 = lado(v7) if v7["h"] - v7["l"] >= 2 * rango else 0
+    rupturas = [v for m, v in por_minuto.items() if 8 * 60 < m < 10 * 60 and lado(v) and v["h"] - v["l"] >= rango]
+    fr = lado(max(rupturas, key=lambda v: v["h"] - v["l"])) if rupturas else 0
+    return f9, f1, fr, v9
+
+
+def revisar_caja_factores(ahora=None):
+    """Aviso de las 17:15 de su grafico con los factores de la caja 📦 (ver CAJA_FACTORES_ACTIVO)."""
+    ahora = ahora or datetime.now(NUEVA_YORK_TZ)
+    minuto = ahora.hour * 60 + ahora.minute
+    if not CAJA_FACTORES_ACTIVO or ahora.weekday() >= 5 or not 10 * 60 + 15 <= minuto <= 10 * 60 + 40:
+        return
+    estado = _caja_vivo
+    if estado["fecha"] != ahora.date():
+        estado.update(fecha=ahora.date(), enviados=set(), op=None, caja=None, resultado=None)
+    if "factores" in estado["enviados"]:
+        return
+    try:
+        velas = [v for v in _velas_caja(rango="1d") if v["t"].date() == ahora.date()]
+    except Exception as e:
+        print(f"Caja USTEC (factores): sin velas del NQ ({_sin_secretos(e)})")
+        return
+    factores = _caja_factores(velas)
+    if factores is None:
+        return
+    f9, f1, fr, v9 = factores
+    punto = {1: "🟢", -1: "🔴", 0: "➖"}
+    otros = [f for f in (f1, fr) if f]
+    if any(f == -f9 for f in otros):
+        resumen = "manda la 9.ª"
+    elif len(otros) == 2:
+        resumen = "todo a favor"
+    elif otros:
+        resumen = "a favor"
+    else:
+        resumen = "solo la 9.ª"
+    titulo = f"📦{punto[f9]} {'BUY' if f9 > 0 else 'SELL'} · 17:15 · vela 9"
+    texto = (f"{punto[f9]} 9.ª · {punto[f1]} 16:30 · {punto[fr]} ruptura → **{resumen}**\n"
+             f"Decides tú · TP {CAJA_TP_PUNTOS} pts desde tu entrada")
+    _caja_avisar(estado, "factores", _caja_fin(v9), ahora, titulo, texto, color=0x2ECC71 if f9 > 0 else 0xE74C3C)
+
+
 def _caja_aviso_noche_caja(estado, ahora, cabecera, rango):
     """Aviso corto de la caja 🌙 (2026-12-06)."""
     _caja_avisar(estado, "caja", ahora, ahora, f"🌙 Caja 22:45 · {cabecera}",
@@ -4930,7 +4994,7 @@ async def revisar_caja_periodicamente():
     # Cajas de USTEC: la 📦 pide velas cada minuto de 09:45 a 10:05 NY y luego cada
     # 5 min mientras haya operacion; la 🌙, al cierre de cada vela de su ventana y
     # cada 5 min con operacion abierta. Fuera de eso no piden nada.
-    for revisar in (revisar_caja_apertura, revisar_caja_noche):
+    for revisar in (revisar_caja_apertura, revisar_caja_factores, revisar_caja_noche):
         try:
             await asyncio.to_thread(revisar)
         except Exception as e:

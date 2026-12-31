@@ -665,6 +665,7 @@ permiso **Fijar mensajes** (respaldo).
 
 ## Historial de cambios
 
+- 2026-12-31 — Cajas: Yahoo dejó de dar velas del NQ con `range=1d/5d` (el 31/12 no salió ningún aviso); si vienen vacías, `_velas_nq_yahoo` pide `1mo`.
 - 2026-12-30 — Caja 📦: aviso de factores a las 17:15 (color de la 9.ª vela, 16:30 y mayor ruptura).
 - 2026-12-28 — Botón 📦 Caja: operaciones, ganadoras, en pérdida, acierto y € de la regla de la caja.
 - 2026-12-28 — `!caja_test` en un solo mensaje: resumen, semana a semana, cierres sin TP y tu comparación (sin las columnas de stop).

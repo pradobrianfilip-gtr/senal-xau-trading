@@ -2619,10 +2619,17 @@ def generar_texto_ctrader():
 
 def _velas_nq_yahoo(rango="60d", minutos=15):
     """Velas cerradas del futuro NQ de M15 o M5 (t = inicio de la vela en hora NY)."""
-    r = requests.get(URL_YAHOO_NQ, params={"interval": f"{minutos}m", "range": rango},
-                     headers={"User-Agent": "Mozilla/5.0"}, timeout=20)
-    r.raise_for_status()
-    res = r.json()["chart"]["result"][0]
+    def pedir(rg):
+        r = requests.get(URL_YAHOO_NQ, params={"interval": f"{minutos}m", "range": rg},
+                         headers={"User-Agent": "Mozilla/5.0"}, timeout=20)
+        r.raise_for_status()
+        return r.json()["chart"]["result"][0]
+    res = pedir(rango)
+    # Desde el 31/12/2026 Yahoo devuelve el NQ sin velas con range=1d/5d (con 1mo o mas, si): entonces
+    # se piden las de un mes; quien llama ya se queda solo con las del dia que necesita.
+    if not res.get("timestamp") and rango in ("1d", "5d"):
+        print(f"Yahoo: NQ sin velas con range={rango}; pido 1mo.")
+        res = pedir("1mo")
     q = res["indicators"]["quote"][0]
     ahora = datetime.now(NUEVA_YORK_TZ)
     velas = []
